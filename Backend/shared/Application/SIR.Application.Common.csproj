@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Abstracciones de la capa Application compartidas por los microservicios: CQRS ligero (consultas, comandos
+    y handlers) y su registro por convención. Sin dependencias de ASP.NET Core ni de bases de datos.
+  -->
+  <PropertyGroup>
+    <RootNamespace>SIR.Application.Common</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <ProjectReference Include="../SharedKernel/SIR.SharedKernel.csproj" />
+  </ItemGroup>
+
+</Project>

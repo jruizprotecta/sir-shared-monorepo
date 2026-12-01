@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Acceso a Oracle mediante una API fluida sobre ODP.NET: llamadas a procedimientos y funciones de packages,
+    sesiones transaccionales, catálogo de packages por configuración, conversión estricta de tipos y comprobación
+    de salud. La consume la capa Infrastructure de cada microservicio; la API de prueba de la base no la usa.
+  -->
+  <PropertyGroup>
+    <RootNamespace>SIR.Data.Oracle</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" />
+    <!-- Referencia directa para resolver la dependencia transitiva vulnerable del proveedor. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
+    <ProjectReference Include="../SharedKernel/SIR.SharedKernel.csproj" />
+  </ItemGroup>
+
+</Project>

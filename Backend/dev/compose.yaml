@@ -1,0 +1,35 @@
+# Ejecución local con contenedores. Desde la carpeta Backend:
+#   SIR_CLIENT_SECRET=<secreto de 32 a 200 caracteres> docker compose -f dev/compose.yaml up --build
+# Gateway en http://127.0.0.1:6100 (Scalar en /scalar/v1). Solo para Development: cliente y clave de firma en memoria.
+services:
+  gateway:
+    build:
+      context: ..
+      dockerfile: gateway/deploy/Dockerfile
+    ports: ["127.0.0.1:6100:8080"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      AllowedHosts: "*"
+      Security__Authority: http://security:8080
+      ReverseProxy__Clusters__security__Destinations__local__Address: http://security:8080
+      ReverseProxy__Clusters__certificaciones__Destinations__local__Address: http://certificaciones:8080
+    depends_on: [security, certificaciones]
+  certificaciones:
+    build:
+      context: ..
+      dockerfile: services/certificaciones/deploy/Dockerfile
+    expose: ["8080"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      AllowedHosts: "*"
+      Security__Authority: http://security:8080
+  security:
+    build:
+      context: ..
+      dockerfile: services/security/deploy/Dockerfile
+    expose: ["8080"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      AllowedHosts: "*"
+      SecurityApi__Issuer: http://security:8080
+      SecurityApi__DevelopmentClient__ClientSecret: ${SIR_CLIENT_SECRET:?Defina SIR_CLIENT_SECRET}

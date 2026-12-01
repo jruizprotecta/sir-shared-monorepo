@@ -1,0 +1,27 @@
+<Solution>
+  <Folder Name="/BuildingBlocks/">
+    <Project Path="shared/SharedKernel/SIR.SharedKernel.csproj" />
+    <Project Path="shared/ServiceDefaults/SIR.ServiceDefaults.csproj" />
+    <Project Path="shared/Api/SIR.Api.Common.csproj" />
+    <Project Path="shared/Application/SIR.Application.Common.csproj" />
+    <Project Path="shared/Oracle/SIR.Data.Oracle.csproj" />
+  </Folder>
+  <Folder Name="/Gateway/">
+    <Project Path="gateway/SIR.Gateway.csproj" />
+  </Folder>
+  <Folder Name="/Services/" />
+  <Folder Name="/Services/Certificaciones/">
+    <Project Path="services/certificaciones/Api/SIR.Certificaciones.Api.csproj" />
+    <Project Path="services/certificaciones/Application/SIR.Certificaciones.Application.csproj" />
+    <Project Path="services/certificaciones/Domain/SIR.Certificaciones.Domain.csproj" />
+    <Project Path="services/certificaciones/Infrastructure/SIR.Certificaciones.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/Services/Security/">
+    <Project Path="services/security/Api/SIR.Security.Api.csproj" />
+    <Project Path="services/security/Application/SIR.Security.Application.csproj" />
+    <Project Path="services/security/Infrastructure/SIR.Security.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="tests/Security/SIR.Security.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,22 @@
+[
+  {
+    "Name": "SIR - Desarrollo en memoria",
+    "Projects": [
+      {
+        "Path": "services\\security\\Api\\SIR.Security.Api.csproj",
+        "Action": "Start",
+        "DebugTarget": "Security"
+      },
+      {
+        "Path": "services\\certificaciones\\Api\\SIR.Certificaciones.Api.csproj",
+        "Action": "Start",
+        "DebugTarget": "Certificaciones"
+      },
+      {
+        "Path": "gateway\\SIR.Gateway.csproj",
+        "Action": "Start",
+        "DebugTarget": "Gateway"
+      }
+    ]
+  }
+]

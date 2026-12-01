@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Reglas propias de las APIs de negocio y del Gateway sobre ServiceDefaults: contrato estricto (cuerpo y consulta),
+    fechas ISO 8601 en ruta y consulta, y seguridad obligatoria.
+  -->
+  <PropertyGroup>
+    <RootNamespace>SIR.Api.Common</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../ServiceDefaults/SIR.ServiceDefaults.csproj" />
+    <ProjectReference Include="../Application/SIR.Application.Common.csproj" />
+  </ItemGroup>
+
+</Project>

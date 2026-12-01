@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Adaptador de entrada HTTP común: Program.cs de pocas líneas, sobres de respuesta, headers estándar, manejo de
+    errores, OpenAPI + Scalar, CORS, salud y seguridad JWT conmutable. No conoce bases de datos: cada microservicio
+    registra sus adaptadores desde su proyecto Infrastructure.
+  -->
+  <PropertyGroup>
+    <RootNamespace>SIR.ServiceDefaults</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Scalar.AspNetCore" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SharedKernel/SIR.SharedKernel.csproj" />
+  </ItemGroup>
+
+</Project>

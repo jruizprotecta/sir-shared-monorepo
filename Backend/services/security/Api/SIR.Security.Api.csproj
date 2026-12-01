@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <RootNamespace>SIR.Security.Api</RootNamespace>
+    <UserSecretsId>sir-local-secrets</UserSecretsId>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Application/SIR.Security.Application.csproj" />
+    <ProjectReference Include="../Infrastructure/SIR.Security.Infrastructure.csproj" />
+    <ProjectReference Include="../../../shared/ServiceDefaults/SIR.ServiceDefaults.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SIR.Security.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>SIR.Certificaciones.Application</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Domain/SIR.Certificaciones.Domain.csproj" />
+    <ProjectReference Include="../../../shared/Application/SIR.Application.Common.csproj" />
+  </ItemGroup>
+
+</Project>

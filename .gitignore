@@ -1,0 +1,15 @@
+**/bin/
+**/obj/
+**/.artifacts/
+.vs/
+*.user
+*.suo
+*.log
+**/secrets.json
+**/appsettings.Local.json
+.env
+.env.*
+!.env.example
+node_modules/
+Frontend/dist/
+.backup/

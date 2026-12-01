@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Núcleo compartido SIN dependencias de infraestructura (ni ASP.NET Core ni bases de datos):
+    resultados y errores, paginación, contexto de la petición, excepciones de dependencias, hora de Lima
+    y formatos heredados. Lo pueden referenciar las capas Domain y Application de cada microservicio.
+  -->
+  <PropertyGroup>
+    <RootNamespace>SIR.SharedKernel</RootNamespace>
+  </PropertyGroup>
+
+</Project>

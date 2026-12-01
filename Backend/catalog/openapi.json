@@ -1,0 +1,463 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "SIR · API base",
+    "version": "v1",
+    "description": "Contrato agregado del Gateway SIR. Errores en notifications[] con código E-<ámbito>-<nnnn>. Certificaciones usa datos ficticios en memoria y no se conecta a ninguna base de datos."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Gateway actual"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Certificaciones",
+      "description": "Consulta demo de certificados de estudios."
+    },
+    {
+      "name": "Seguridad",
+      "description": "Obtención de tokens para el cliente local."
+    }
+  ],
+  "paths": {
+    "/v1/security/tokens": {
+      "post": {
+        "tags": [
+          "Seguridad"
+        ],
+        "summary": "Obtener token de acceso",
+        "operationId": "issueAccessToken",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "UUID de trazabilidad. Si no se envía se genera automáticamente.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "f09e8c90-6118-41e8-9b43-220e46bc1fd2"
+          },
+          {
+            "name": "X-Channel-ID",
+            "in": "header",
+            "required": true,
+            "description": "Canal asignado al cliente.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CORE",
+                "BRK",
+                "MDX"
+              ]
+            },
+            "example": "CORE"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "client_id",
+                  "client_secret"
+                ],
+                "properties": {
+                  "client_id": {
+                    "type": "string",
+                    "maxLength": 50,
+                    "example": "sir-local-client"
+                  },
+                  "client_secret": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "format": "password",
+                    "writeOnly": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Token emitido; usar data.access_token como Bearer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "access_token": {
+                          "type": "string"
+                        },
+                        "token_type": {
+                          "type": "string"
+                        },
+                        "expires_in": {
+                          "type": "integer",
+                          "format": "int32"
+                        },
+                        "expires_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "scope": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud o cabeceras inválidas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token o credenciales inválidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permiso o canal no autorizado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servicio de destino no disponible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/policies/{policy_number}/beneficiaries/{beneficiary_order}/study-certificates": {
+      "get": {
+        "tags": [
+          "Certificaciones"
+        ],
+        "summary": "Listar certificados de estudios",
+        "operationId": "listStudyCertificates",
+        "description": "Ejemplo: póliza 0000000001 y beneficiario 1. Devuelve dos certificados ficticios.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "description": "UUID de trazabilidad. Si no se envía se genera automáticamente.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "f09e8c90-6118-41e8-9b43-220e46bc1fd2"
+          },
+          {
+            "name": "X-Channel-ID",
+            "in": "header",
+            "required": true,
+            "description": "Canal asignado al cliente.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CORE",
+                "BRK",
+                "MDX"
+              ]
+            },
+            "example": "CORE"
+          },
+          {
+            "name": "policy_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,20}$"
+            },
+            "example": "0000000001"
+          },
+          {
+            "name": "beneficiary_order",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "page_number",
+            "in": "query",
+            "required": false,
+            "description": "Página solicitada desde 1.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit_records",
+            "in": "query",
+            "required": false,
+            "description": "Registros por página (máximo 200).",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "default": 50,
+              "maximum": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de certificados; data vacía si no hay coincidencias.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta",
+                    "links"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "maxItems": 200,
+                      "items": {
+                        "$ref": "#/components/schemas/StudyCertificate"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "pagination": {
+                          "$ref": "#/components/schemas/Pagination"
+                        }
+                      }
+                    },
+                    "links": {
+                      "$ref": "#/components/schemas/Links"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud o cabeceras inválidas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token o credenciales inválidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permiso o canal no autorizado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servicio de destino no disponible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "StudyCertificate": {
+        "type": "object",
+        "required": [
+          "certificate_id",
+          "policy_number",
+          "beneficiary_order",
+          "institution_name",
+          "start_date",
+          "end_date",
+          "status"
+        ],
+        "properties": {
+          "certificate_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "policy_number": {
+            "type": "string"
+          },
+          "beneficiary_order": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "institution_name": {
+            "type": "string"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "notifications": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "properties": {
+                "category": {
+                  "type": "string",
+                  "example": "BAD REQUEST"
+                },
+                "code": {
+                  "type": "string",
+                  "example": "E-PLT-0001"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "action": {
+                  "type": "string"
+                },
+                "timestamp": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "uuid": {
+                  "type": "string"
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "E",
+                    "W",
+                    "I"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "Pagination": {
+        "type": "object",
+        "properties": {
+          "current_page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items_per_page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total_items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total_pages": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "Links": {
+        "type": "object",
+        "properties": {
+          "self": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string",
+            "nullable": true
+          },
+          "previous": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      }
+    }
+  }
+}
