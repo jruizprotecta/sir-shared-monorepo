@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Motor transversal de generación de reportes PDF y vista previa HTML para los microservicios SIR.
+    Doble esquema 100% Open Source a costo $0 (PDFsharp/MigraDoc v6 MIT + Scriban BSD-2 / Gotenberg MIT):
+    reemplaza en memoria los archivos .ttx legados, soporta gráficos vectoriales y guardrails para IIS/Linux.
+  -->
+  <PropertyGroup>
+    <RootNamespace>SIR.Reporting</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="PDFsharp-MigraDoc" />
+    <PackageReference Include="Scriban" />
+    <ProjectReference Include="../SharedKernel/SIR.SharedKernel.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets/Images/*" LogicalName="SIR.Reporting.Assets.Images.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Engines/Gotenberg/MasterTemplate.scriban.html" LogicalName="SIR.Reporting.Engines.Gotenberg.MasterTemplate.scriban.html" />
+  </ItemGroup>
+</Project>

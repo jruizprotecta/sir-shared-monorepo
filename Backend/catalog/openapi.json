@@ -328,6 +328,142 @@
           }
         }
       }
+    },
+    "/v1/policies/{policy_number}/beneficiaries/{beneficiary_order}/study-certificates/report": {
+      "get": {
+        "tags": [
+          "Certificaciones"
+        ],
+        "summary": "Descargar reporte PDF o vista previa HTML de certificados de estudios",
+        "operationId": "downloadStudyCertificatesReport",
+        "description": "Genera en memoria la constancia de certificados de estudios usando SIR.Reporting (PDFsharp/MigraDoc v6 MIT o Scriban HTML).",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Correlation-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Channel-ID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CORE",
+                "BRK",
+                "MDX"
+              ]
+            },
+            "example": "CORE"
+          },
+          {
+            "name": "policy_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,20}$"
+            },
+            "example": "0000000001"
+          },
+          {
+            "name": "beneficiary_order",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "description": "Formato de salida: pdf (predeterminado) o html.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pdf",
+                "html"
+              ],
+              "default": "pdf"
+            }
+          },
+          {
+            "name": "engine",
+            "in": "query",
+            "required": false,
+            "description": "Motor PDF opcional: migradoc (predeterminado) o gotenberg.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "migradoc",
+                "gotenberg"
+              ],
+              "default": "migradoc"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Documento PDF binario o vista previa HTML.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud o parámetros inválidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token inválido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permiso o canal no autorizado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

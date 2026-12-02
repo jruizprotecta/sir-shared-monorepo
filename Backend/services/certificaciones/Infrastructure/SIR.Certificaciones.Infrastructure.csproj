@@ -5,6 +5,10 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../Application/SIR.Certificaciones.Application.csproj" />
+    <ProjectReference Include="../../../shared/Reporting/SIR.Reporting.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Adapters/Reporting/Definitions/*.report.json" LogicalName="SIR.Certificaciones.Infrastructure.Adapters.Reporting.Definitions.%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

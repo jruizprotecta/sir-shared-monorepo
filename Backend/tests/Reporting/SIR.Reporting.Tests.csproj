@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Pruebas del motor transversal SIR.Reporting: 3 arquetipos reales SEACSA, AutoSchema, TTX, HTML Scriban, Guardrails y HTTP. -->
+  <PropertyGroup>
+    <RootNamespace>SIR.Reporting.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../shared/Reporting/SIR.Reporting.csproj" />
+    <ProjectReference Include="../../services/certificaciones/Api/SIR.Certificaciones.Api.csproj" />
+  </ItemGroup>
+</Project>

@@ -18,7 +18,7 @@ public static class Program
         builder.AddSIRApi("SIR · Certificaciones");
         builder.Services
             .AddCertificacionesApplication()
-            .AddCertificacionesInfrastructure(builder.Environment);
+            .AddCertificacionesInfrastructure(builder.Environment, builder.Configuration);
         var app = builder.Build();
         app.UseSIRApi();
         await app.RunAsync();

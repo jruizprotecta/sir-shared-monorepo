@@ -1,0 +1,24 @@
+{
+  "report_code": "PP_RPT_ANTCERTIFICADO",
+  "version": "v1",
+  "theme": "seacsa_classic",
+  "title": "INFORME DE ANTECEDENTES DE CERTIFICADOS DE ESTUDIOS",
+  "company_name": "Protecta S.A. Compañía de Seguros y Reaseguros",
+  "division_name": "División Seguros",
+  "system_name": "Sistema Previsional",
+  "subsystem_name": "Pago de Pensiones",
+  "archetype": "tabular",
+  "orientation": "portrait",
+  "header_fields": [
+    { "key": "policy_number", "label": "N° de Póliza", "format": "code" },
+    { "key": "beneficiary_order", "label": "Orden Beneficiario", "format": "integer" },
+    { "key": "total_certificates", "label": "Total Certificados", "format": "integer" }
+  ],
+  "columns": [
+    { "field": "CertificateId", "label": "ID Cert.", "format": "code", "alignment": "center", "width_weight": 0.9, "aggregate": "none" },
+    { "field": "InstitutionName", "label": "Institución Educativa", "format": "text", "alignment": "left", "width_weight": 2.7, "aggregate": "none" },
+    { "field": "StartDate", "label": "Fecha Inicio", "format": "date", "alignment": "center", "width_weight": 1.1, "aggregate": "none" },
+    { "field": "EndDate", "label": "Fecha Término", "format": "date", "alignment": "center", "width_weight": 1.1, "aggregate": "none" },
+    { "field": "Status", "label": "Estado", "format": "code", "alignment": "center", "width_weight": 1.0, "aggregate": "none" }
+  ]
+}

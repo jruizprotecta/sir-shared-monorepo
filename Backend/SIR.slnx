@@ -5,6 +5,7 @@
     <Project Path="shared/Api/SIR.Api.Common.csproj" />
     <Project Path="shared/Application/SIR.Application.Common.csproj" />
     <Project Path="shared/Oracle/SIR.Data.Oracle.csproj" />
+    <Project Path="shared/Reporting/SIR.Reporting.csproj" />
   </Folder>
   <Folder Name="/Gateway/">
     <Project Path="gateway/SIR.Gateway.csproj" />
@@ -23,5 +24,6 @@
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="tests/Security/SIR.Security.Tests.csproj" />
+    <Project Path="tests/Reporting/SIR.Reporting.Tests.csproj" />
   </Folder>
 </Solution>

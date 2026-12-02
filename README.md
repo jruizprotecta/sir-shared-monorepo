@@ -479,6 +479,8 @@ El bloqueo por intentos fallidos, los datos simulados y la clave RSA `Ephemeral`
 ## 10. Referencias
 
 - [Acceso a Oracle con SIR.Data.Oracle](Backend/docs/ORACLE-FLUENT.md)
+- [Generación de reportes PDF y HTML con SIR.Reporting](Backend/docs/REPORTING.md)
+- [ADR-001: Motor transversal de reportes PDF en .NET 10](Backend/docs/ADR-001-MOTOR-GENERACION-REPORTES-PDF.md)
 - [Seguridad: tokens, permisos, canales y auditoría](Backend/docs/SEGURIDAD.md)
 - [Contrato OpenAPI del Gateway](Backend/catalog/openapi.json)
 - [Diagrama de componentes editable en SVG](Backend/docs/architecture/certificaciones-components.svg)
