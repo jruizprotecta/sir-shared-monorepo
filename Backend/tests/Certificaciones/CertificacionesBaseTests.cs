@@ -128,7 +128,7 @@ public class CertificacionesBaseTests(CertificacionesBaseTests.Factory factory)
     }
 
     [Fact]
-    public async Task Consulta_demo_en_memoria_usa_dispatcher_y_responde_OkList_sin_paginacion()
+    public async Task Consulta_en_memoria_usa_dispatcher_y_responde_OkList_sin_paginacion()
     {
         var client = factory.CreateClient();
 

@@ -6,16 +6,16 @@ public static class CursorMapping
 {
 
     /// <summary>
-    /// Lee un indicador '0'/'1'; vacío o nulo se devuelve como nulo.
+    /// Lee un indicador '0'/'1' o 'S'/'N'; vacío o nulo se devuelve como nulo.
     /// </summary>
     /// <param name="row">Fila del cursor.</param>
     /// <param name="name">Nombre de la columna.</param>
     /// <returns>Indicador o nulo.</returns>
-    public static bool? Flag(OracleRow row, string name) => row.Text(name) switch
+    public static bool? Flag(OracleRow row, string name) => row.Text(name)?.Trim().ToUpperInvariant() switch
     {
         null or "" => null,
-        "0" => false,
-        "1" => true,
+        "0" or "N" => false,
+        "1" or "S" => true,
         _ => throw new InvalidDataException("Indicador no reconocido."),
     };
 
@@ -42,9 +42,11 @@ public static class CursorMapping
     public static DateOnly? Date(OracleRow row, string name, RepositoryOptions options, string operation)
     {
         var value = row[name];
-        if (value is null || value is string { Length: 0 }) return null;
+        if (value is null) return null;
         if (value is DateTime date) return DateOnly.FromDateTime(date);
-        if (DateOnly.TryParseExact(row.Text(name), options.DateFormats(operation, name), CultureInfo.InvariantCulture,
+        var text = row.Text(name)?.Trim();
+        if (string.IsNullOrEmpty(text)) return null;
+        if (DateOnly.TryParseExact(text, options.DateFormats(operation, name), CultureInfo.InvariantCulture,
                 DateTimeStyles.None, out var result))
             return result;
         throw new InvalidDataException("Formato de fecha del cursor no confirmado.");

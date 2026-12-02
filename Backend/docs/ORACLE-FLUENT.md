@@ -42,9 +42,7 @@ services.AddOracleInfrastructure<IStudyCertificateRepository, StudyCertificateOr
     configuration, OraclePackage.StudyCertificates);
 ```
 
-Con `Execution:Mode=Demo` (solo permitido en `Development`) se usa la sobrecarga con `IHostEnvironment` y un tercer
-tipo genérico, un `IOracleExecutor` simulado propio del servicio. En modo Oracle se agrega la comprobación `oracle`
-a `/health/ready`.
+`AddOracleInfrastructure` exige `Execution:Mode=Oracle` y agrega la comprobación `oracle` a `/health/ready`.
 
 5. En el repositorio, resolver las rutinas mediante el catálogo para no fijar nombres físicos en el código:
 
@@ -287,7 +285,7 @@ Oracle__MessageSize = <buffer confirmado>
 Oracle__ConfirmedOperations__0 = <ID de operación confirmada>
 ```
 
-Cada confirmación habilita una operación. Antes de hacerlo, revisar la firma real, todos sus tipos, tamaños, privilegios, `COMMIT` y datos devueltos. El código de éxito ficticio 0 solo se asume en Demo.
+Cada confirmación habilita una operación. Antes de hacerlo, revisar la firma real, todos sus tipos, tamaños, privilegios, `COMMIT` y datos devueltos. Confirmar siempre `Oracle:SuccessCode` con el package real.
 
 Configurar códigos de error controlados por operación, por ejemplo en una configuración local externa:
 
