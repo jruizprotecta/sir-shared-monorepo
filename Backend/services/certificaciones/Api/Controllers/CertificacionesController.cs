@@ -3,42 +3,38 @@ using SIR.Api.Common;
 using SIR.Application.Common.Messaging;
 using SIR.Certificaciones.Api.Contracts.Requests;
 using SIR.Certificaciones.Api.Contracts.Responses;
-using SIR.Certificaciones.Application.Ports;
 using SIR.Certificaciones.Application.Queries;
-using SIR.Certificaciones.Domain;
 using SIR.ServiceDefaults.Api;
-using SIR.ServiceDefaults.Http;
 using SIR.ServiceDefaults.Security;
-using SIR.SharedKernel.Pagination;
+using SIR.SharedKernel.Context;
 
 namespace SIR.Certificaciones.Api.Controllers;
 
-[StrictContract]
+[StrictContract(AllowPagination = false)]
 [Route("v1")]
 public sealed class CertificacionesController(
-    IQueryHandler<ListStudyCertificatesQuery, IReadOnlyList<StudyCertificate>> listHandler,
-    IQueryHandler<GenerateStudyCertificatesReportQuery, StudyCertificatesReportFile> reportHandler) : ApiControllerBase
+    IRequestDispatcher dispatcher,
+    IRequestContext requestContext) : ApiControllerBase
 {
 
     /// <summary>
-    /// Lista, paginados, los certificados de estudios de la póliza y del beneficiario indicados.
+    /// Lista todos los certificados de estudios de la póliza y del beneficiario indicados.
     /// </summary>
     /// <param name="request">Parámetros de ruta enlazados y validados por ASP.NET Core.</param>
-    /// <param name="pageNumber">Página solicitada desde 1; por defecto 1.</param>
-    /// <param name="limitRecords">Registros por página; por defecto 50, máximo 200.</param>
     /// <param name="cancellationToken">Señal de cancelación de la solicitud HTTP.</param>
-    /// <returns>Página de certificados con metadatos y enlaces de navegación.</returns>
+    /// <returns>Colección de certificados en una única página con metadatos y enlaces.</returns>
     [HttpGet("policies/{policy_number}/beneficiaries/{beneficiary_order}/study-certificates", Name = "listStudyCertificates")]
     [OperationSecurity("read:study-certificates")]
     [ProducesResponseType<ListEnvelope<StudyCertificateResponse>>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> ListAsync([FromRoute] ListStudyCertificatesRequest request,
-        [FromQuery(Name = "page_number")] int? pageNumber, [FromQuery(Name = "limit_records")] int? limitRecords,
+    public async Task<IActionResult> ListAsync(
+        [FromRoute] ListStudyCertificatesRequest request,
         CancellationToken cancellationToken)
     {
-        var result = await listHandler.HandleAsync(
-            new ListStudyCertificatesQuery(request.PolicyNumber, request.BeneficiaryOrder), cancellationToken);
-        return Match(result, certificates => OkPage(PagedList<StudyCertificateResponse>.FromAll(
-            certificates.Select(ContractMappings.ToResponse).ToList(), new PageRequest(pageNumber, limitRecords))));
+        var result = await dispatcher.QueryAsync(
+            new ListStudyCertificatesQuery(request.PolicyNumber, request.BeneficiaryOrder),
+            cancellationToken);
+        return Match(result, certificates => OkList(
+            certificates.Select(ContractMappings.ToResponse).ToList()));
     }
 
     /// <summary>
@@ -49,7 +45,8 @@ public sealed class CertificacionesController(
     /// <param name="engine">Motor de renderizado opcional: migradoc (por defecto) o gotenberg.</param>
     /// <param name="cancellationToken">Señal de cancelación HTTP.</param>
     /// <returns>Archivo PDF binario o vista previa HTML imprimible.</returns>
-    [HttpGet("policies/{policy_number}/beneficiaries/{beneficiary_order}/study-certificates/report", Name = "downloadStudyCertificatesReport")]
+    [HttpGet("policies/{policy_number}/beneficiaries/{beneficiary_order}/study-certificates/report",
+        Name = "downloadStudyCertificatesReport")]
     [OperationSecurity("read:study-certificates")]
     [Produces("application/pdf", "text/html", "application/json")]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK, "application/pdf")]
@@ -60,14 +57,13 @@ public sealed class CertificacionesController(
         [FromQuery(Name = "engine")] string? engine,
         CancellationToken cancellationToken)
     {
-        var correlationId = CorrelationId.Get(HttpContext);
-        var result = await reportHandler.HandleAsync(
+        var result = await dispatcher.QueryAsync(
             new GenerateStudyCertificatesReportQuery(
                 request.PolicyNumber,
                 request.BeneficiaryOrder,
                 format ?? "pdf",
                 engine,
-                correlationId),
+                requestContext.CorrelationId),
             cancellationToken);
 
         return Match(result, file =>

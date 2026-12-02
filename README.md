@@ -69,7 +69,7 @@ sir-shared-monorepo/
     │   │   ├── Time/         LimaTime
     │   │   └── Data/         LegacyFormats, SourceColumnAttribute
     │   ├── Application/                        ← CQRS ligero
-    │   │   └── Messaging/    IQuery, ICommand, IQueryHandler, ICommandHandler, AddSIRHandlers
+    │   │   └── Messaging/    IQuery, ICommand, IQueryHandler, ICommandHandler, IRequestDispatcher, AddSIRHandlers
     │   ├── ServiceDefaults/                    ← base HTTP de todos los procesos
     │   │   ├── Api/          ApiControllerBase, ItemEnvelope, ListEnvelope, NotificationEnvelope
     │   │   ├── Errors/       NotificationFactory, GlobalExceptionHandler
@@ -98,7 +98,9 @@ sir-shared-monorepo/
     │       ├── Infrastructure/ InMemory, SqlServer, Crypto (PBKDF2), Signing (certificado o efímera)
     │       ├── database/     005_create_api_client_scope.sql, 006_seed_sir_dev.sql
     │       └── deploy/Dockerfile
-    ├── tests/Security/                         ← xUnit: caso de uso, guardas de ambiente y endpoint HTTP
+    ├── tests/
+    │   ├── Certificaciones/                    ← xUnit: IRequestDispatcher y API demo en memoria
+    │   └── Security/                           ← xUnit: caso de uso, guardas de ambiente y endpoint HTTP
     ├── dev/compose.yaml                        ← ejecución local con contenedores
     ├── catalog/openapi.json                    ← contrato agregado que publica el Gateway
     └── docs/
@@ -124,6 +126,7 @@ SIR
 │   └── Security
 │       └── SIR.Security.Api · .Application · .Infrastructure
 └── Tests
+    ├── SIR.Certificaciones.Tests
     └── SIR.Security.Tests
 ```
 
@@ -178,11 +181,11 @@ Flujo de una consulta de **certificados de estudios**:
 ```text
 Scalar / Cliente de API
   → Gateway: valida token de acceso (JWT), permiso de la ruta, X-Correlation-ID, X-Channel-ID y canal del token
-  → CertificacionesController (adaptador de entrada): contrato estricto, ruta, headers y permiso
+  → CertificacionesController (adaptador de entrada): contrato estricto, ruta, headers, permiso e IRequestDispatcher
   → ListStudyCertificatesHandler (caso de uso): valida y coordina la operación → Result<T>
   → IStudyCertificateRepository (puerto de salida)
   → CertificacionesRepository (adaptador en memoria): consulta datos simulados
-  → StudyCertificate (dominio) → Mapperly → StudyCertificateResponse → PagedList → ListEnvelope → JSON
+  → StudyCertificate (dominio) → Mapperly → StudyCertificateResponse → OkList → ListEnvelope → JSON
 ```
 
 La seguridad conserva el caso de uso de emisión de tokens: PBKDF2-HMAC-SHA256 con 600 000 iteraciones, firma RS256,
@@ -321,9 +324,9 @@ Respuesta esperada (`200 OK`):
       "status": "Registered"
     }
   ],
-  "meta": { "pagination": { "current_page": 1, "items_per_page": 50, "total_items": 2, "total_pages": 1 } },
+  "meta": { "pagination": { "current_page": 1, "items_per_page": 2, "total_items": 2, "total_pages": 1 } },
   "links": {
-    "self": "/v1/policies/0000000001/beneficiaries/1/study-certificates?page_number=1&limit_records=50",
+    "self": "/v1/policies/0000000001/beneficiaries/1/study-certificates?page_number=1&limit_records=2",
     "next": null,
     "previous": null
   }
@@ -363,11 +366,12 @@ Ejemplo: obtener un **certificado de estudios** por identificador en **Certifica
 3. `Application/Ports`: ampliar el puerto de salida usando modelos propios de `Domain`.
 4. `Application/Queries` (o `Commands`): declarar la consulta `record ...Query : IQuery<T>` y su handler
    `internal sealed class ...Handler : IQueryHandler<...Query, T>` que devuelve `Result<T>`.
-   `AddSIRHandlers` lo registra automáticamente.
+   `AddSIRHandlers` registra el handler y `IRequestDispatcher` automáticamente.
 5. `Infrastructure`: implementar el método en el adaptador (en la API de prueba, `Adapters/InMemory`).
 6. `Api/ContractMappings.cs`: agregar el mapeo de Mapperly. `Api/Controllers`: agregar la acción en un controlador que
-   herede de `ApiControllerBase`, con `[OperationSecurity("read:...")]` (o `isCommand: true` para comandos auditados,
-   que exigen `X-User-ID`) y responder con `Match(result, value => OkItem(...))`, `OkList`, `OkPage` o `MatchNoContent`.
+   herede de `ApiControllerBase`, despachar mediante `IRequestDispatcher` (`QueryAsync`/`SendAsync`), declarar
+   `[OperationSecurity("read:...")]` (o `isCommand: true` para comandos auditados, que exigen `X-User-ID`) y responder
+   con `Match(result, value => OkItem(...))`, `OkList`, `OkPage` o `MatchNoContent`.
 7. `Backend/gateway/appsettings.json`: declarar la ruta con su `AuthorizationPolicy` (el permiso) y actualizar
    `Backend/catalog/openapi.json`. Asignar el permiso al cliente (`Scopes` en Development o `database/006` en SQL Server).
 8. Compilar, iniciar el perfil **SIR - Desarrollo en memoria** y probar desde Scalar.

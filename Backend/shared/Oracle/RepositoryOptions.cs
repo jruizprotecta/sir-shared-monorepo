@@ -9,16 +9,12 @@ public sealed class RepositoryOptions(IConfiguration configuration)
 {
     private const string Dependency = "Oracle";
 
-    public bool Demo { get; } = configuration["Execution:Mode"] == "Demo";
-
-    public decimal SuccessCode => Demo
-        ? 0
-        : configuration.GetValue<decimal?>("Oracle:SuccessCode")
-            ?? throw new InvalidOperationException("Confirmar Oracle:SuccessCode.");
+    public decimal SuccessCode => configuration.GetValue<decimal?>("Oracle:SuccessCode")
+        ?? throw new InvalidOperationException("Confirmar Oracle:SuccessCode.");
 
     public int MessageSize => configuration.GetValue("Oracle:MessageSize", 4000);
 
-    public string? AffectedPeriodsSeparator => Demo ? "," : configuration["Oracle:AffectedPeriodsSeparator"];
+    public string? AffectedPeriodsSeparator => configuration["Oracle:AffectedPeriodsSeparator"];
 
     /// <summary>
     /// Exige que la operación figure en Oracle:ConfirmedOperations antes de ejecutarla.
@@ -26,7 +22,7 @@ public sealed class RepositoryOptions(IConfiguration configuration)
     /// <param name="id">Identificador de la operación.</param>
     public void Require(string id)
     {
-        if (!Demo && !(configuration.GetSection("Oracle:ConfirmedOperations").Get<string[]>() ?? []).Contains(id))
+        if (!(configuration.GetSection("Oracle:ConfirmedOperations").Get<string[]>() ?? []).Contains(id))
             throw new DependencyUnavailableException(Dependency, $"La firma y transacción de {id} requieren confirmación.");
     }
 
@@ -35,7 +31,7 @@ public sealed class RepositoryOptions(IConfiguration configuration)
     /// </summary>
     public void RequireUpdateAuditConfirmed()
     {
-        if (!Demo && !configuration.GetValue<bool>("Oracle:UpdateAuditConfirmed"))
+        if (!configuration.GetValue<bool>("Oracle:UpdateAuditConfirmed"))
             throw new DependencyUnavailableException(Dependency, "Confirmar que la modificación preserva la auditoría de creación.");
     }
 
@@ -45,7 +41,7 @@ public sealed class RepositoryOptions(IConfiguration configuration)
     /// <param name="id">Identificador de la operación.</param>
     public void RequireCursorMapping(string id)
     {
-        if (!Demo && !configuration.GetSection($"Oracle:CursorMappings:{id}").GetChildren().Any())
+        if (!configuration.GetSection($"Oracle:CursorMappings:{id}").GetChildren().Any())
             throw new DependencyUnavailableException(Dependency, $"Falta confirmar el mapeo de columnas de {id}.");
     }
 
@@ -55,7 +51,6 @@ public sealed class RepositoryOptions(IConfiguration configuration)
     /// <param name="id">Identificador de la operación.</param>
     public void RequireMeaning(string id)
     {
-        if (Demo) return;
         if (configuration.GetValue<decimal?>($"Oracle:FunctionTrueValues:{id}") is null
             || !(configuration.GetSection("Oracle:FunctionMeaningsConfirmed").Get<string[]>() ?? []).Contains(id))
             throw new DependencyUnavailableException(Dependency, $"Confirmar retorno y significado de {id}.");
@@ -70,11 +65,9 @@ public sealed class RepositoryOptions(IConfiguration configuration)
     public bool Interpret(string id, decimal? value)
     {
         RequireMeaning(id);
-        var trueValue = Demo ? 1 : configuration.GetValue<decimal>($"Oracle:FunctionTrueValues:{id}");
-        var falseValue = Demo
-            ? 0
-            : configuration.GetValue<decimal?>($"Oracle:FunctionFalseValues:{id}")
-                ?? throw new DependencyUnavailableException(Dependency, $"Falta definir el valor falso de {id}.");
+        var trueValue = configuration.GetValue<decimal>($"Oracle:FunctionTrueValues:{id}");
+        var falseValue = configuration.GetValue<decimal?>($"Oracle:FunctionFalseValues:{id}")
+            ?? throw new DependencyUnavailableException(Dependency, $"Falta definir el valor falso de {id}.");
         if (value == trueValue) return true;
         if (value == falseValue) return false;
         throw new InvalidDataException("La función devolvió un valor fuera del contrato.");
@@ -101,16 +94,12 @@ public sealed class RepositoryOptions(IConfiguration configuration)
     /// <summary>
     /// Traduce el código de un package al error público configurado en Oracle:Errors:{id}:{código}
     /// (Status 404, 409 o 422, Code y Message). Cualquier otro código es una falla técnica.
-    /// En Demo, 404 y 409 se traducen directamente.
     /// </summary>
     /// <param name="id">Identificador de la operación.</param>
     /// <param name="code">Código devuelto por el package.</param>
     /// <returns>Error público sin texto técnico.</returns>
     public Error Translate(string id, decimal? code)
     {
-        if (Demo && code == 404) return Error.NotFound("E-PLT-0404", "No se encontró el recurso.");
-        if (Demo && code == 409) return Error.Conflict("E-PLT-0409", "La operación entra en conflicto con el estado actual.");
-
         var key = $"Oracle:Errors:{id}:{code?.ToString(CultureInfo.InvariantCulture)}";
         var errorCode = configuration[key + ":Code"] ?? "E-PLT-0422";
         var message = configuration[key + ":Message"] ?? "No se pudo completar la operación.";

@@ -4,7 +4,7 @@ using SIR.Certificaciones.Domain;
 
 namespace SIR.Certificaciones.Api;
 
-[Mapper]
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Both, AutoUserMappings = false)]
 public static partial class ContractMappings
 {
 

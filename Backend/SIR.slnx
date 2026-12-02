@@ -23,6 +23,7 @@
     <Project Path="services/security/Infrastructure/SIR.Security.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/Tests/">
+    <Project Path="tests/Certificaciones/SIR.Certificaciones.Tests.csproj" />
     <Project Path="tests/Security/SIR.Security.Tests.csproj" />
     <Project Path="tests/Reporting/SIR.Reporting.Tests.csproj" />
   </Folder>
