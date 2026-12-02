@@ -1,43 +1,48 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using SIR.Application.Common.Messaging;
 using SIR.Certificaciones.Application;
 using SIR.Certificaciones.Application.Commands;
-using SIR.Certificaciones.Application.Ports;
 using SIR.Certificaciones.Application.Queries;
 using SIR.Certificaciones.Domain;
 using SIR.Certificaciones.Infrastructure;
 using SIR.Certificaciones.Infrastructure.Adapters.Oracle;
+using SIR.Certificaciones.Tests.Fakes;
 using SIR.Data.Oracle;
-using SIR.SharedKernel.Exceptions;
 using SIR.SharedKernel.Results;
 
 namespace SIR.Certificaciones.Tests;
 
 public class DomainAndHandlersTests
 {
-    private static ServiceProvider CreateDemoServices()
+    private static ServiceProvider CreateTestServices()
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Execution:Mode"] = "Demo",
+                ["Execution:Mode"] = "Oracle",
+                ["ConnectionStrings:Oracle"] = "Data Source=test-oracle-unused;User Id=test;Password=test;",
+                ["Oracle:SuccessCode"] = "0",
                 ["Oracle:Schemas:RentasApp"] = "PRORV_USERAPP",
                 ["Oracle:Packages:StudyCertificates:SchemaKey"] = "RentasApp",
                 ["Oracle:Packages:StudyCertificates:Name"] = "PKG_API_CERTIFICADO_EST",
+                ["Oracle:CursorDateFormats:listCertificateReports:FEC_INICER:0"] = "dd/MM/yyyy",
+                ["Oracle:CursorDateFormats:listCertificateReports:FEC_TERCER:0"] = "dd/MM/yyyy",
+                ["Oracle:CursorDateFormats:listCertificateReports:FEC_RECCIA:0"] = "dd/MM/yyyy",
+                ["Oracle:CursorDateFormats:listCertificateReports:FEC_INGCIA:0"] = "dd/MM/yyyy",
+                ["Oracle:CursorDateFormats:listCertificateReports:FEC_EFECTO:0"] = "dd/MM/yyyy",
             })
             .Build();
-
-        var env = new Mock<IHostEnvironment>();
-        env.SetupGet(x => x.EnvironmentName).Returns(Environments.Development);
 
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddCertificacionesApplication();
-        services.AddCertificacionesInfrastructure(configuration, env.Object);
+        services.AddCertificacionesInfrastructure(configuration);
+        services.RemoveAll<IOracleExecutor>();
+        services.AddSingleton<IOracleExecutor, FakeOracleExecutor>();
         return services.BuildServiceProvider();
     }
 
@@ -132,9 +137,9 @@ public class DomainAndHandlersTests
     }
 
     [Fact]
-    public async Task Handlers_CQRS_resuelven_las_cinco_operaciones_en_modo_Demo()
+    public async Task Handlers_CQRS_resuelven_las_cinco_operaciones_con_ejecutor_Oracle()
     {
-        await using var provider = CreateDemoServices();
+        await using var provider = CreateTestServices();
         using var scope = provider.CreateScope();
         var sp = scope.ServiceProvider;
 
@@ -147,7 +152,7 @@ public class DomainAndHandlersTests
         var listed = await listHandler.HandleAsync(new ListStudyCertificatesQuery("1", 1), CancellationToken.None);
         Assert.True(listed.IsSuccess);
         Assert.Single(listed.Value);
-        Assert.Equal("INSTITUTO DEMO", listed.Value[0].InstitutionName);
+        Assert.Equal("INSTITUTO PRUEBA", listed.Value[0].InstitutionName);
 
         var existsOk = await existsHandler.HandleAsync(
             new CheckStudyCertificateExistenceQuery("1", 1, new DateOnly(2026, 1, 1)),
@@ -192,7 +197,7 @@ public class DomainAndHandlersTests
         var adults = await adultHandler.HandleAsync(new ListAdultStudentBeneficiariesQuery(), CancellationToken.None);
         Assert.True(adults.IsSuccess);
         Assert.Single(adults.Value);
-        Assert.Equal("PERSONA DEMO PRUEBA", adults.Value[0].FullName);
+        Assert.Equal("PERSONA PRUEBA UNITARIA", adults.Value[0].FullName);
 
         // Verificar también el despacho mediante IRequestDispatcher registrado por AddSIRHandlers
         var dispatcher = sp.GetRequiredService<IRequestDispatcher>();
@@ -202,7 +207,7 @@ public class DomainAndHandlersTests
     }
 
     [Fact]
-    public void Modo_Demo_fuera_de_Development_es_rechazado()
+    public void Modo_Demo_es_rechazado_en_certificaciones()
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -214,12 +219,9 @@ public class DomainAndHandlersTests
             })
             .Build();
 
-        var env = new Mock<IHostEnvironment>();
-        env.SetupGet(x => x.EnvironmentName).Returns(Environments.Production);
-
         var services = new ServiceCollection();
         Assert.Throws<InvalidOperationException>(() =>
-            services.AddCertificacionesInfrastructure(configuration, env.Object));
+            services.AddCertificacionesInfrastructure(configuration));
     }
 
     [Fact]
@@ -341,5 +343,30 @@ public class DomainAndHandlersTests
         Assert.Equal(ErrorType.Failure, readAfterWriteResult.Error.Type);
         Assert.Equal("E-CER-0501", readAfterWriteResult.Error.Code);
         Assert.True(rolledBackOnReadAfterWrite);
+    }
+
+    [Theory]
+    [InlineData("1", true)]
+    [InlineData("0", false)]
+    [InlineData("S", true)]
+    [InlineData("s", true)]
+    [InlineData("N", false)]
+    [InlineData("n", false)]
+    [InlineData("", null)]
+    [InlineData("  ", null)]
+    [InlineData(null, null)]
+    public void CursorMapping_Flag_acepta_indicadores_numericos_y_SN(string? raw, bool? expected)
+    {
+        var row = new OracleRow(new Dictionary<string, object?> { ["IND_DNI"] = raw });
+
+        Assert.Equal(expected, CursorMapping.Flag(row, "IND_DNI"));
+    }
+
+    [Fact]
+    public void CursorMapping_Flag_rechaza_indicador_desconocido()
+    {
+        var row = new OracleRow(new Dictionary<string, object?> { ["IND_DNI"] = "X" });
+
+        Assert.Throws<InvalidDataException>(() => CursorMapping.Flag(row, "IND_DNI"));
     }
 }

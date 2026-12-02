@@ -3,7 +3,7 @@
   "info": {
     "title": "SIR · API Certificaciones",
     "version": "v1",
-    "description": "Contrato agregado del Gateway SIR. Errores en notifications[] con código E-<ámbito>-<nnnn>. Certificaciones soporta modo Demo (en memoria en Development) y modo Oracle contra PKG_API_CERTIFICADO_EST."
+    "description": "Contrato agregado del Gateway SIR. Errores en notifications[] con código E-<ámbito>-<nnnn>. Certificaciones opera directamente contra Oracle (PKG_API_CERTIFICADO_EST)."
   },
   "servers": [
     {

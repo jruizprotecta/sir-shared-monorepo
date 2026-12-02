@@ -4,10 +4,10 @@ using Oracle.ManagedDataAccess.Client;
 using SIR.Data.Oracle;
 using SIR.SharedKernel.Time;
 
-namespace SIR.Certificaciones.Infrastructure.Adapters.Oracle;
+namespace SIR.Certificaciones.Tests.Fakes;
 
-// Simulador explícito para Development: usa las mismas llamadas fluidas de SIR.Data.Oracle, sin conectarse a Oracle.
-public sealed class DemoOracleExecutor : IOracleExecutor
+// Doble de prueba exclusivo para xUnit: valida el flujo completo del adaptador sin depender de una BD externa.
+public sealed class FakeOracleExecutor : IOracleExecutor
 {
     private readonly object gate = new();
     private readonly List<Dictionary<string, object?>> certificates =
@@ -20,14 +20,14 @@ public sealed class DemoOracleExecutor : IOracleExecutor
             ["FEC_INICER"] = "20260101",
             ["FEC_TERCER"] = "20261231",
             ["COD_FRECUENCIA"] = "ANUAL",
-            ["GLS_NOMINSTITUCION"] = "INSTITUTO DEMO",
+            ["GLS_NOMINSTITUCION"] = "INSTITUTO PRUEBA",
             ["FEC_RECCIA"] = "20260101",
             ["FEC_INGCIA"] = "20260101",
             ["FEC_EFECTO"] = "20260101",
-            ["IND_DNI"] = "1",
-            ["IND_DJU"] = "0",
-            ["IND_PES"] = "0",
-            ["IND_BNO"] = "0",
+            ["IND_DNI"] = "S",
+            ["IND_DJU"] = null,
+            ["IND_PES"] = null,
+            ["IND_BNO"] = null,
             ["EST_ACT"] = "1",
             ["FEC_MAXCONT"] = "20261231",
             ["NUM_CARGAS"] = 1m,
@@ -35,11 +35,11 @@ public sealed class DemoOracleExecutor : IOracleExecutor
     ];
 
     /// <summary>
-    /// Ejecuta la rutina simulada bajo bloqueo del almacén en memoria.
+    /// Ejecuta la rutina simulada de prueba bajo bloqueo del almacén en memoria.
     /// </summary>
     /// <param name="call">Especificación con el nombre y los parámetros de la rutina.</param>
     /// <param name="cancellationToken">Señal de cancelación.</param>
-    /// <returns>Resultado simulado con salidas y cursores.</returns>
+    /// <returns>Resultado Oracle simulado para pruebas.</returns>
     public Task<OracleResult> ExecuteAsync(OracleCallSpec call, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -47,7 +47,7 @@ public sealed class DemoOracleExecutor : IOracleExecutor
     }
 
     /// <summary>
-    /// Crea una sesión transaccional Demo con copia de respaldo para restaurar certificados si no se confirma.
+    /// Crea una sesión transaccional de prueba con respaldo para restaurar estado si no se confirma.
     /// </summary>
     /// <param name="cancellationToken">Señal de cancelación.</param>
     /// <returns>Sesión delegada con soporte de commit y rollback.</returns>
@@ -67,7 +67,7 @@ public sealed class DemoOracleExecutor : IOracleExecutor
     }
 
     /// <summary>
-    /// Despacha las 5 rutinas de PKG_API_CERTIFICADO_EST y construye sus salidas y cursores.
+    /// Despacha las 5 rutinas de PKG_API_CERTIFICADO_EST con el contrato real observado en Oracle.
     /// </summary>
     /// <param name="call">Especificación de la llamada construida por el adaptador.</param>
     /// <returns>Resultado Oracle simulado.</returns>
@@ -119,7 +119,12 @@ public sealed class DemoOracleExecutor : IOracleExecutor
                     .Select(x => new Dictionary<string, object?>(x)
                     {
                         ["COD_TIPO"] = "EST",
-                        ["COD_INDRELIQUIDAR"] = "0",
+                        ["COD_INDRELIQUIDAR"] = "S",
+                        ["FEC_INICER"] = FormatReportDate(x["FEC_INICER"]),
+                        ["FEC_TERCER"] = FormatReportDate(x["FEC_TERCER"]),
+                        ["FEC_RECCIA"] = FormatReportDate(x["FEC_RECCIA"]),
+                        ["FEC_INGCIA"] = FormatReportDate(x["FEC_INGCIA"]),
+                        ["FEC_EFECTO"] = FormatReportDate(x["FEC_EFECTO"]),
                     })
                     .ToList();
                 break;
@@ -139,10 +144,10 @@ public sealed class DemoOracleExecutor : IOracleExecutor
                     ["FEC_RECCIA"] = Text("p_ivfecrecep"),
                     ["FEC_INGCIA"] = today,
                     ["FEC_EFECTO"] = Text("p_ivfecefecto"),
-                    ["IND_DNI"] = Text("p_iddni"),
-                    ["IND_DJU"] = Text("p_iddju"),
-                    ["IND_PES"] = Text("p_idpes"),
-                    ["IND_BNO"] = Text("p_idbno"),
+                    ["IND_DNI"] = Num("p_iddni") == 1m ? "S" : null,
+                    ["IND_DJU"] = Num("p_iddju") == 1m ? "S" : null,
+                    ["IND_PES"] = Num("p_idpes") == 1m ? "S" : null,
+                    ["IND_BNO"] = Num("p_idbno") == 1m ? "S" : null,
                     ["EST_ACT"] = Text("p_inestactivo"),
                     ["FEC_MAXCONT"] = Text("p_ivfec_maxcont"),
                     ["NUM_CARGAS"] = 1m,
@@ -158,24 +163,24 @@ public sealed class DemoOracleExecutor : IOracleExecutor
                 rows.Add(new Dictionary<string, object?>
                 {
                     ["NUM_POLIZA"] = "0000000001",
-                    ["COD_TIPPENSION"] = "DEMO",
+                    ["COD_TIPPENSION"] = "08",
                     ["NUM_ORDEN"] = 1m,
-                    ["NOMBEN"] = "PERSONA DEMO PRUEBA",
+                    ["NOMBEN"] = "PERSONA PRUEBA UNITARIA",
                     ["FEC_INICER"] = "20260101",
                     ["FEC_TERCER"] = "20261231",
-                    ["FEC_NACBEN"] = new DateTime(2006, 1, 1),
+                    ["FEC_NACBEN"] = "20060101",
                     ["EDAD"] = "20",
                     ["EST_ACT"] = "1",
-                    ["IND_DNI"] = "1",
-                    ["IND_DJU"] = "0",
-                    ["IND_PES"] = "0",
-                    ["IND_BNO"] = "0",
+                    ["IND_DNI"] = "S",
+                    ["IND_DJU"] = null,
+                    ["IND_PES"] = null,
+                    ["IND_BNO"] = null,
                     ["COD_TIPO"] = "EST",
                 });
                 break;
 
             default:
-                throw new InvalidOperationException($"Rutina sin fixture Demo: {routine}.");
+                throw new InvalidOperationException($"Rutina sin doble de prueba: {routine}.");
         }
 
         var outputs = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
@@ -197,13 +202,23 @@ public sealed class DemoOracleExecutor : IOracleExecutor
             else
             {
                 outputs[parameter.Name] = parameter.Name.Contains("MSJERROR", StringComparison.OrdinalIgnoreCase)
-                    ? error == 0 ? null : "Detalle técnico exclusivo Demo"
+                    ? error == 0 ? null : "Detalle técnico de prueba"
                     : parameter.Name.Contains("NUMERROR", StringComparison.OrdinalIgnoreCase) ? error : 1m;
             }
         }
 
         return new OracleResult(outputs, cursors);
     }
+
+    /// <summary>
+    /// Convierte una fecha YYYYMMDD al formato DD/MM/YYYY que proyecta sp_lst_antecedentes_cert.
+    /// </summary>
+    /// <param name="value">Valor de fecha almacenado.</param>
+    /// <returns>Fecha formateada en DD/MM/YYYY o nulo.</returns>
+    private static string? FormatReportDate(object? value) =>
+        value is string text && DateOnly.TryParseExact(text, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            ? date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
+            : value as string;
 
     /// <summary>
     /// Selecciona las columnas exactas proyectadas por cada cursor de PKG_API_CERTIFICADO_EST.

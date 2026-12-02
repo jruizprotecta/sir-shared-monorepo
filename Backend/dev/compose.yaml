@@ -23,6 +23,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       AllowedHosts: "*"
       Security__Authority: http://security:8080
+      ConnectionStrings__Oracle: ${SIR_ORACLE_CONNECTION_STRING:?Defina SIR_ORACLE_CONNECTION_STRING}
   security:
     build:
       context: ..

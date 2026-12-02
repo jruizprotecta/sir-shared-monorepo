@@ -10,9 +10,13 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SIR.Certificaciones.Api;
+using SIR.Certificaciones.Tests.Fakes;
+using SIR.Data.Oracle;
 using SIR.ServiceDefaults.Security;
 
 namespace SIR.Certificaciones.Tests;
@@ -25,7 +29,8 @@ public class CertificacionesEndpointTests(CertificacionesEndpointTests.Factory f
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Development");
-            builder.UseSetting("Execution:Mode", "Demo");
+            builder.UseSetting("Execution:Mode", "Oracle");
+            builder.UseSetting("ConnectionStrings:Oracle", "Data Source=test-oracle-unused;User Id=test;Password=test;");
             builder.UseSetting("Security:Enabled", "true");
             builder.UseSetting("Security:Authority", "http://127.0.0.1:6105");
             builder.UseSetting("Security:Audience", "sir-api");
@@ -33,6 +38,19 @@ public class CertificacionesEndpointTests(CertificacionesEndpointTests.Factory f
 
             builder.ConfigureServices(services =>
             {
+                services.RemoveAll<IOracleExecutor>();
+                services.AddSingleton<IOracleExecutor, FakeOracleExecutor>();
+                services.PostConfigure<HealthCheckServiceOptions>(options =>
+                {
+                    var existing = options.Registrations.FirstOrDefault(r => r.Name == "oracle");
+                    if (existing is not null) options.Registrations.Remove(existing);
+                    options.Registrations.Add(new HealthCheckRegistration(
+                        "oracle",
+                        _ => new HealthyCheck(),
+                        failureStatus: null,
+                        tags: ["ready"]));
+                });
+
                 services.AddAuthentication(options =>
                 {
                     options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -42,6 +60,12 @@ public class CertificacionesEndpointTests(CertificacionesEndpointTests.Factory f
                 services.AddTransient<TestJwtHandler>();
             });
         }
+    }
+
+    private sealed class HealthyCheck : IHealthCheck
+    {
+        public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default) =>
+            Task.FromResult(HealthCheckResult.Healthy());
     }
 
     private sealed class TestSchemeProvider(IOptions<AuthenticationOptions> options) : AuthenticationSchemeProvider(options)
@@ -113,7 +137,7 @@ public class CertificacionesEndpointTests(CertificacionesEndpointTests.Factory f
         var data = doc.RootElement.GetProperty("data");
         Assert.True(data.GetArrayLength() >= 1);
         Assert.Equal("0000000001", data[0].GetProperty("policy_number").GetString());
-        Assert.Equal("INSTITUTO DEMO", data[0].GetProperty("institution_name").GetString());
+        Assert.Equal("INSTITUTO PRUEBA", data[0].GetProperty("institution_name").GetString());
 
         var pagination = doc.RootElement.GetProperty("meta").GetProperty("pagination");
         Assert.Equal(1, pagination.GetProperty("current_page").GetInt32());
@@ -155,7 +179,10 @@ public class CertificacionesEndpointTests(CertificacionesEndpointTests.Factory f
         {
             var item = doc.RootElement.GetProperty("data")[0];
             Assert.Equal("EST", item.GetProperty("type_code").GetString());
-            Assert.Equal("0", item.GetProperty("recalculation_indicator").GetString());
+            Assert.Equal("S", item.GetProperty("recalculation_indicator").GetString());
+            Assert.Equal("2026-01-01", item.GetProperty("start_date").GetString());
+            Assert.True(item.GetProperty("dni_check").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, item.GetProperty("dju_check").ValueKind);
         }
 
         var adultsResp = await client.SendAsync(
@@ -164,7 +191,7 @@ public class CertificacionesEndpointTests(CertificacionesEndpointTests.Factory f
         using (var doc = JsonDocument.Parse(await adultsResp.Content.ReadAsStringAsync()))
         {
             var item = doc.RootElement.GetProperty("data")[0];
-            Assert.Equal("PERSONA DEMO PRUEBA", item.GetProperty("full_name").GetString());
+            Assert.Equal("PERSONA PRUEBA UNITARIA", item.GetProperty("full_name").GetString());
             Assert.Equal("2006-01-01", item.GetProperty("birth_date").GetString());
         }
     }

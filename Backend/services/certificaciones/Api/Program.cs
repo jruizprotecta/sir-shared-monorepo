@@ -15,7 +15,7 @@ public sealed class Program
     }
 
     /// <summary>
-    /// Inicia el servicio de Certificaciones con seguridad JWT y adaptador Oracle/Demo según configuración.
+    /// Inicia el servicio de Certificaciones con seguridad JWT y adaptador Oracle.
     /// </summary>
     /// <param name="args">Argumentos de inicio.</param>
     /// <returns>Tarea que finaliza cuando se detiene la API.</returns>
@@ -25,7 +25,7 @@ public sealed class Program
         builder.AddSIRApi("SIR · Certificaciones");
         builder.Services
             .AddCertificacionesApplication()
-            .AddCertificacionesInfrastructure(builder.Configuration, builder.Environment);
+            .AddCertificacionesInfrastructure(builder.Configuration);
         var app = builder.Build();
         app.UseSIRApi();
         await app.RunAsync();
