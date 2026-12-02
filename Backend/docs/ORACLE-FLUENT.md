@@ -25,13 +25,15 @@ internal static class OraclePackage
   "Oracle": {
     "Schemas": { "RentasApp": "ESQUEMA_REAL" },
     "Packages": { "StudyCertificates": { "SchemaKey": "RentasApp", "Name": "PKG_REAL" } },
-    "SuccessCode": null,
+    "SuccessCode": 0,
     "MessageSize": 4000,
-    "MaxCursorRows": 10000,
-    "ConfirmedOperations": []
+    "MaxCursorRows": 10000
   }
 }
 ```
+
+*(Claves opcionales como `ConfirmedOperations`, `Errors` o `CursorDateFormats` solo se agregan cuando una rutina requiere
+guarda previa de confirmación o mapeos específicos por configuración.)*
 
 4. Registrar el adaptador en `Infrastructure/DependencyInjection.cs`:
 

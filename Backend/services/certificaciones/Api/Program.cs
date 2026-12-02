@@ -4,8 +4,15 @@ using SIR.Certificaciones.Infrastructure;
 
 namespace SIR.Certificaciones.Api;
 
-public static class Program
+public sealed class Program
 {
+
+    /// <summary>
+    /// Evita instancias; el punto de entrada es <see cref="Main"/>.
+    /// </summary>
+    private Program()
+    {
+    }
 
     /// <summary>
     /// Inicia la API de prueba con seguridad JWT y repositorio en memoria.

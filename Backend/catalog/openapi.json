@@ -223,36 +223,11 @@
               "minimum": 1
             },
             "example": 1
-          },
-          {
-            "name": "page_number",
-            "in": "query",
-            "required": false,
-            "description": "Página solicitada desde 1.",
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 1,
-              "default": 1
-            }
-          },
-          {
-            "name": "limit_records",
-            "in": "query",
-            "required": false,
-            "description": "Registros por página (máximo 200).",
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 1,
-              "default": 50,
-              "maximum": 200
-            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de certificados; data vacía si no hay coincidencias.",
+            "description": "Colección de certificados; data vacía si no hay coincidencias.",
             "content": {
               "application/json": {
                 "schema": {
@@ -265,7 +240,6 @@
                   "properties": {
                     "data": {
                       "type": "array",
-                      "maxItems": 200,
                       "items": {
                         "$ref": "#/components/schemas/StudyCertificate"
                       }
