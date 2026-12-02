@@ -6,10 +6,10 @@ namespace SIR.Certificaciones.Api.Contracts.Requests;
 public sealed record ListStudyCertificatesRequest
 {
     [FromRoute(Name = "policy_number")]
-    [Required, RegularExpression("^[A-Za-z0-9-]{1,20}$")]
+    [Required, RegularExpression("^[0-9]{1,10}$")]
     public required string PolicyNumber { get; init; }
 
     [FromRoute(Name = "beneficiary_order")]
-    [Range(1, int.MaxValue)]
+    [Range(-99, 99)]
     public required int BeneficiaryOrder { get; init; }
 }

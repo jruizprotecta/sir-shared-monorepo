@@ -65,7 +65,8 @@ GO
 INSERT INTO dbo.API_CLIENT_SCOPE (CLIENT_ID, SCOPE, CREATED_BY)
 SELECT 'sir-dev-client', v.SCOPE, '<USUARIO>'
 FROM (VALUES
-    ('read:study-certificates')
+    ('read:study-certificates'),
+    ('write:study-certificates')
 ) v (SCOPE)
 WHERE NOT EXISTS (SELECT 1 FROM dbo.API_CLIENT_SCOPE s WHERE s.CLIENT_ID = 'sir-dev-client' AND s.SCOPE = v.SCOPE);
 GO

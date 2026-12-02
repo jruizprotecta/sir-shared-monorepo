@@ -1,7 +1,9 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using SIR.Certificaciones.Application.Ports;
-using SIR.Certificaciones.Infrastructure.Adapters.InMemory;
+using SIR.Certificaciones.Infrastructure.Adapters.Oracle;
+using SIR.Data.Oracle;
 
 namespace SIR.Certificaciones.Infrastructure;
 
@@ -9,18 +11,19 @@ public static class DependencyInjection
 {
 
     /// <summary>
-    /// Registra el repositorio en memoria de la API de prueba. Solo se admite en Development: esta API no se conecta
-    /// a ninguna base de datos. Un servicio real registraría aquí su adaptador (por ejemplo, con SIR.Data.Oracle).
+    /// Registra el adaptador de Certificaciones según el modo configurado (Execution:Mode = Oracle o Demo).
+    /// El modo Demo solo se admite en Development y utiliza DemoOracleExecutor en memoria.
     /// </summary>
     /// <param name="services">Colección de servicios del proceso.</param>
-    /// <param name="environment">Ambiente de ejecución.</param>
+    /// <param name="configuration">Configuración de ejecución, esquemas y packages Oracle.</param>
+    /// <param name="environment">Ambiente de ejecución para impedir Demo fuera de Development.</param>
     /// <returns>La colección para continuar el registro.</returns>
-    public static IServiceCollection AddCertificacionesInfrastructure(this IServiceCollection services, IHostEnvironment environment)
-    {
-        if (!environment.IsDevelopment())
-            throw new InvalidOperationException(
-                "La API de prueba de Certificaciones usa datos en memoria y solo se admite en Development.");
-        services.AddSingleton<IStudyCertificateRepository, CertificacionesRepository>();
-        return services;
-    }
+    public static IServiceCollection AddCertificacionesInfrastructure(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        IHostEnvironment environment) =>
+        services.AddOracleInfrastructure<IStudyCertificateRepository, CertificacionesRepository, DemoOracleExecutor>(
+            configuration,
+            environment,
+            OraclePackage.StudyCertificates);
 }

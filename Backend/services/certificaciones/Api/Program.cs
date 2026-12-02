@@ -4,11 +4,18 @@ using SIR.Certificaciones.Infrastructure;
 
 namespace SIR.Certificaciones.Api;
 
-public static class Program
+public sealed class Program
 {
 
     /// <summary>
-    /// Inicia la API de prueba con seguridad JWT y repositorio en memoria.
+    /// Evita instancias; el punto de entrada es <see cref="Main"/>.
+    /// </summary>
+    private Program()
+    {
+    }
+
+    /// <summary>
+    /// Inicia el servicio de Certificaciones con seguridad JWT y adaptador Oracle/Demo según configuración.
     /// </summary>
     /// <param name="args">Argumentos de inicio.</param>
     /// <returns>Tarea que finaliza cuando se detiene la API.</returns>
@@ -18,7 +25,7 @@ public static class Program
         builder.AddSIRApi("SIR · Certificaciones");
         builder.Services
             .AddCertificacionesApplication()
-            .AddCertificacionesInfrastructure(builder.Environment);
+            .AddCertificacionesInfrastructure(builder.Configuration, builder.Environment);
         var app = builder.Build();
         app.UseSIRApi();
         await app.RunAsync();

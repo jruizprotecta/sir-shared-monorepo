@@ -2,5 +2,8 @@
   <PropertyGroup>
     <RootNamespace>SIR.Certificaciones.Domain</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../shared/SharedKernel/SIR.SharedKernel.csproj" />
+  </ItemGroup>
 
 </Project>

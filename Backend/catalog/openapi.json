@@ -1,9 +1,9 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "SIR · API base",
+    "title": "SIR · API Certificaciones",
     "version": "v1",
-    "description": "Contrato agregado del Gateway SIR. Errores en notifications[] con código E-<ámbito>-<nnnn>. Certificaciones usa datos ficticios en memoria y no se conecta a ninguna base de datos."
+    "description": "Contrato agregado del Gateway SIR. Errores en notifications[] con código E-<ámbito>-<nnnn>. Certificaciones soporta modo Demo (en memoria en Development) y modo Oracle contra PKG_API_CERTIFICADO_EST."
   },
   "servers": [
     {
@@ -14,11 +14,11 @@
   "tags": [
     {
       "name": "Certificaciones",
-      "description": "Consulta demo de certificados de estudios."
+      "description": "Gestión y consulta de certificados de estudios (PKG_API_CERTIFICADO_EST)."
     },
     {
       "name": "Seguridad",
-      "description": "Obtención de tokens para el cliente local."
+      "description": "Obtención de tokens de acceso JWT RS256."
     }
   ],
   "paths": {
@@ -32,30 +32,10 @@
         "security": [],
         "parameters": [
           {
-            "name": "X-Correlation-ID",
-            "in": "header",
-            "required": false,
-            "description": "UUID de trazabilidad. Si no se envía se genera automáticamente.",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "example": "f09e8c90-6118-41e8-9b43-220e46bc1fd2"
+            "$ref": "#/components/parameters/CorrelationId"
           },
           {
-            "name": "X-Channel-ID",
-            "in": "header",
-            "required": true,
-            "description": "Canal asignado al cliente.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "CORE",
-                "BRK",
-                "MDX"
-              ]
-            },
-            "example": "CORE"
+            "$ref": "#/components/parameters/ChannelId"
           }
         ],
         "requestBody": {
@@ -122,44 +102,16 @@
             }
           },
           "400": {
-            "description": "Solicitud o cabeceras inválidas.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "description": "Token o credenciales inválidos.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "Permiso o canal no autorizado.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
+            "$ref": "#/components/responses/Forbidden"
           },
           "503": {
-            "description": "Servicio de destino no disponible.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -171,7 +123,7 @@
         ],
         "summary": "Listar certificados de estudios",
         "operationId": "listStudyCertificates",
-        "description": "Ejemplo: póliza 0000000001 y beneficiario 1. Devuelve dos certificados ficticios.",
+        "description": "Devuelve todos los certificados de estudios de una póliza y beneficiario (sp_lst_cert_estudio). Scope: read:study-certificates.",
         "security": [
           {
             "BearerAuth": []
@@ -179,80 +131,21 @@
         ],
         "parameters": [
           {
-            "name": "X-Correlation-ID",
-            "in": "header",
-            "required": false,
-            "description": "UUID de trazabilidad. Si no se envía se genera automáticamente.",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "example": "f09e8c90-6118-41e8-9b43-220e46bc1fd2"
+            "$ref": "#/components/parameters/CorrelationId"
           },
           {
-            "name": "X-Channel-ID",
-            "in": "header",
-            "required": true,
-            "description": "Canal asignado al cliente.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "CORE",
-                "BRK",
-                "MDX"
-              ]
-            },
-            "example": "CORE"
+            "$ref": "#/components/parameters/ChannelId"
           },
           {
-            "name": "policy_number",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9-]{1,20}$"
-            },
-            "example": "0000000001"
+            "$ref": "#/components/parameters/PolicyNumber"
           },
           {
-            "name": "beneficiary_order",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "example": 1
-          },
-          {
-            "name": "page_number",
-            "in": "query",
-            "required": false,
-            "description": "Página solicitada desde 1.",
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 1,
-              "default": 1
-            }
-          },
-          {
-            "name": "limit_records",
-            "in": "query",
-            "required": false,
-            "description": "Registros por página (máximo 200).",
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 1,
-              "default": 50,
-              "maximum": 200
-            }
+            "$ref": "#/components/parameters/BeneficiaryOrder"
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de certificados; data vacía si no hay coincidencias.",
+            "description": "Colección de certificados; data vacía si no hay coincidencias.",
             "content": {
               "application/json": {
                 "schema": {
@@ -265,18 +158,12 @@
                   "properties": {
                     "data": {
                       "type": "array",
-                      "maxItems": 200,
                       "items": {
                         "$ref": "#/components/schemas/StudyCertificate"
                       }
                     },
                     "meta": {
-                      "type": "object",
-                      "properties": {
-                        "pagination": {
-                          "$ref": "#/components/schemas/Pagination"
-                        }
-                      }
+                      "$ref": "#/components/schemas/ListMeta"
                     },
                     "links": {
                       "$ref": "#/components/schemas/Links"
@@ -287,44 +174,369 @@
             }
           },
           "400": {
-            "description": "Solicitud o cabeceras inválidas.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "description": "Token o credenciales inválidos.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "Permiso o canal no autorizado.",
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/policies/{policy_number}/beneficiaries/{beneficiary_order}/study-certificates/{start_date}": {
+      "get": {
+        "tags": [
+          "Certificaciones"
+        ],
+        "summary": "Comprobar existencia de certificado de estudios",
+        "operationId": "getStudyCertificate",
+        "description": "Verifica si existe un certificado de estudios para la póliza, beneficiario y fecha de inicio (fn_val_ben_existe_cert). Scope: read:study-certificates.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/ChannelId"
+          },
+          {
+            "$ref": "#/components/parameters/PolicyNumber"
+          },
+          {
+            "$ref": "#/components/parameters/BeneficiaryOrder"
+          },
+          {
+            "$ref": "#/components/parameters/StartDate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El certificado existe.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CertificateExists"
+                    }
+                  }
                 }
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "503": {
-            "description": "Servicio de destino no disponible.",
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Certificaciones"
+        ],
+        "summary": "Registrar o reemplazar certificado de estudios",
+        "operationId": "createOrReplaceStudyCertificate",
+        "description": "Registra o reemplaza el certificado de estudios y relee el registro persistido dentro de la misma transacción (sp_upsert_cert_estudio + sp_lst_cert_estudio). Scope: write:study-certificates. Requiere X-User-ID autorizado.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/ChannelId"
+          },
+          {
+            "$ref": "#/components/parameters/UserId"
+          },
+          {
+            "$ref": "#/components/parameters/PolicyNumber"
+          },
+          {
+            "$ref": "#/components/parameters/BeneficiaryOrder"
+          },
+          {
+            "$ref": "#/components/parameters/StartDate"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrReplaceStudyCertificateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Certificado persistido leído desde el origen.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/StudyCertificate"
+                    }
+                  }
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/policies/{policy_number}/beneficiaries/{beneficiary_order}/study-certificates/{start_date}/existence-checks": {
+      "get": {
+        "tags": [
+          "Certificaciones"
+        ],
+        "summary": "Comprobar existencia de certificado de estudios (alias)",
+        "operationId": "checkStudyCertificateExistence",
+        "description": "Alias compatible de getStudyCertificate (fn_val_ben_existe_cert). Scope: read:study-certificates.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/ChannelId"
+          },
+          {
+            "$ref": "#/components/parameters/PolicyNumber"
+          },
+          {
+            "$ref": "#/components/parameters/BeneficiaryOrder"
+          },
+          {
+            "$ref": "#/components/parameters/StartDate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El certificado existe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CertificateExists"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/policies/{policy_number}/beneficiaries/{beneficiary_order}/certificate-reports": {
+      "get": {
+        "tags": [
+          "Certificaciones"
+        ],
+        "summary": "Listar antecedentes para reporte de certificados",
+        "operationId": "listCertificateReports",
+        "description": "Devuelve los antecedentes del beneficiario usados para elaborar el reporte de certificados (sp_lst_antecedentes_cert). Scope: read:study-certificates.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/ChannelId"
+          },
+          {
+            "$ref": "#/components/parameters/PolicyNumber"
+          },
+          {
+            "$ref": "#/components/parameters/BeneficiaryOrder"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Colección de antecedentes de certificados.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta",
+                    "links"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CertificateReport"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ListMeta"
+                    },
+                    "links": {
+                      "$ref": "#/components/schemas/Links"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/beneficiaries/adult-students": {
+      "get": {
+        "tags": [
+          "Certificaciones"
+        ],
+        "summary": "Listar beneficiarios adultos estudiantes",
+        "operationId": "listAdultStudentBeneficiaries",
+        "description": "Devuelve los beneficiarios mayores de 18 años con estudios registrados (sp_lst_beneficiarios_18_conest). Scope: read:study-certificates.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/ChannelId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Colección de beneficiarios adultos estudiantes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta",
+                    "links"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdultStudentBeneficiary"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ListMeta"
+                    },
+                    "links": {
+                      "$ref": "#/components/schemas/Links"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -338,43 +550,446 @@
         "bearerFormat": "JWT"
       }
     },
+    "parameters": {
+      "CorrelationId": {
+        "name": "X-Correlation-ID",
+        "in": "header",
+        "required": false,
+        "description": "UUID de trazabilidad. Si no se envía se genera automáticamente.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "example": "f09e8c90-6118-41e8-9b43-220e46bc1fd2"
+      },
+      "ChannelId": {
+        "name": "X-Channel-ID",
+        "in": "header",
+        "required": true,
+        "description": "Canal asignado al cliente.",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "CORE",
+            "BRK",
+            "MDX"
+          ]
+        },
+        "example": "CORE"
+      },
+      "UserId": {
+        "name": "X-User-ID",
+        "in": "header",
+        "required": true,
+        "description": "Usuario técnico de auditoría autorizado para el cliente autenticado (máximo 10 caracteres).",
+        "schema": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "example": "SIRLOCAL"
+      },
+      "PolicyNumber": {
+        "name": "policy_number",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9]{1,10}$"
+        },
+        "example": "0000000001"
+      },
+      "BeneficiaryOrder": {
+        "name": "beneficiary_order",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "minimum": -99,
+          "maximum": 99
+        },
+        "example": 1
+      },
+      "StartDate": {
+        "name": "start_date",
+        "in": "path",
+        "required": true,
+        "description": "Fecha de inicio de vigencia del certificado (YYYY-MM-DD).",
+        "schema": {
+          "type": "string",
+          "format": "date"
+        },
+        "example": "2026-01-01"
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Solicitud o cabeceras inválidas.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Token o credenciales inválidos.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Permiso, canal o usuario técnico de auditoría no autorizado.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Recurso no encontrado.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Conflicto con el estado actual del recurso.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "UnprocessableEntity": {
+        "description": "Regla de negocio incumplida.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "ServiceUnavailable": {
+        "description": "Servicio de destino o dependencia Oracle no disponible.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      }
+    },
     "schemas": {
-      "StudyCertificate": {
+      "CreateOrReplaceStudyCertificateRequest": {
         "type": "object",
+        "additionalProperties": false,
         "required": [
-          "certificate_id",
-          "policy_number",
-          "beneficiary_order",
-          "institution_name",
-          "start_date",
           "end_date",
-          "status"
+          "endorsement_number",
+          "institution_name",
+          "reception_date",
+          "effective_date",
+          "dni_check",
+          "dju_check",
+          "pes_check",
+          "bno_check",
+          "is_active",
+          "max_continuity_date"
         ],
         "properties": {
-          "certificate_id": {
-            "type": "integer",
-            "format": "int32"
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-31"
           },
-          "policy_number": {
-            "type": "string"
-          },
-          "beneficiary_order": {
+          "endorsement_number": {
             "type": "integer",
-            "format": "int32"
+            "minimum": -999,
+            "maximum": 999,
+            "example": 1
           },
           "institution_name": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50,
+            "example": "UNIVERSIDAD NACIONAL MAYOR DE SAN MARCOS"
+          },
+          "reception_date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-01-15"
+          },
+          "effective_date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-01-01"
+          },
+          "dni_check": {
+            "type": "boolean",
+            "example": true
+          },
+          "dju_check": {
+            "type": "boolean",
+            "example": false
+          },
+          "pes_check": {
+            "type": "boolean",
+            "example": true
+          },
+          "bno_check": {
+            "type": "boolean",
+            "example": false
+          },
+          "is_active": {
+            "type": "boolean",
+            "example": true
+          },
+          "max_continuity_date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-31"
+          }
+        }
+      },
+      "StudyCertificate": {
+        "type": "object",
+        "properties": {
+          "policy_number": {
+            "type": "string",
+            "nullable": true
+          },
+          "endorsement_number": {
+            "type": "number",
+            "nullable": true
+          },
+          "beneficiary_order": {
+            "type": "number",
+            "nullable": true
           },
           "start_date": {
             "type": "string",
-            "format": "date"
+            "format": "date",
+            "nullable": true
           },
           "end_date": {
             "type": "string",
-            "format": "date"
+            "format": "date",
+            "nullable": true
           },
-          "status": {
-            "type": "string"
+          "frequency_code": {
+            "type": "string",
+            "nullable": true
+          },
+          "institution_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "reception_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "entry_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "effective_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "dni_check": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "dju_check": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "pes_check": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "bno_check": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "is_active": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "max_continuity_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "load_number": {
+            "type": "number",
+            "nullable": true
+          }
+        }
+      },
+      "CertificateExists": {
+        "type": "object",
+        "required": [
+          "exists"
+        ],
+        "properties": {
+          "exists": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CertificateReport": {
+        "type": "object",
+        "properties": {
+          "policy_number": {
+            "type": "string",
+            "nullable": true
+          },
+          "endorsement_number": {
+            "type": "number",
+            "nullable": true
+          },
+          "beneficiary_order": {
+            "type": "number",
+            "nullable": true
+          },
+          "type_code": {
+            "type": "string",
+            "nullable": true
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "reception_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "entry_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "effective_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "institution_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "recalculation_indicator": {
+            "type": "string",
+            "nullable": true
+          },
+          "dni_check": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "dju_check": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "pes_check": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "bno_check": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "is_active": {
+            "type": "boolean",
+            "nullable": true
+          }
+        }
+      },
+      "AdultStudentBeneficiary": {
+        "type": "object",
+        "properties": {
+          "policy_number": {
+            "type": "string",
+            "nullable": true
+          },
+          "pension_type_code": {
+            "type": "string",
+            "nullable": true
+          },
+          "beneficiary_order": {
+            "type": "number",
+            "nullable": true
+          },
+          "full_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "birth_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "age": {
+            "type": "string",
+            "nullable": true
+          },
+          "is_active": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "dni_check": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "dju_check": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "pes_check": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "bno_check": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "type_code": {
+            "type": "string",
+            "nullable": true
           }
         }
       },
@@ -418,6 +1033,14 @@
                 }
               }
             }
+          }
+        }
+      },
+      "ListMeta": {
+        "type": "object",
+        "properties": {
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
           }
         }
       },
