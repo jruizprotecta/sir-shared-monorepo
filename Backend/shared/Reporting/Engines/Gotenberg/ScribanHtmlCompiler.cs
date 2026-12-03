@@ -49,20 +49,32 @@ public sealed class ScribanHtmlCompiler(CorporateAssetCache assetCache) : IPdfEn
             ReportTheme.ProtectaFormal => "protecta_formal",
             ReportTheme.ProtectaLetter => "protecta_letter",
             ReportTheme.SbsRegulatory => "sbs_regulatory",
+            ReportTheme.ProtectaMemo => "protecta_memo",
+            ReportTheme.ProtectaForm => "protecta_form",
             _ => "seacsa_classic",
         };
         var fontCss = def.Theme is ReportTheme.ProtectaFormal or ReportTheme.ProtectaLetter
             ? "Arial, \"Liberation Sans\", sans-serif"
             : "\"Times New Roman\", \"Liberation Serif\", Georgia, serif";
 
-        var logoName = def.Theme is ReportTheme.ProtectaFormal or ReportTheme.ProtectaLetter
-            ? (string.IsNullOrWhiteSpace(def.HeaderImageAsset) ? "Logo-Protecta-Security.png" : def.HeaderImageAsset)
-            : def.HeaderImageAsset;
+        var resolvedLogoPos = def.LogoPosition != ReportLogoPosition.Auto
+            ? def.LogoPosition
+            : def.Theme switch
+            {
+                ReportTheme.ProtectaFormal => ReportLogoPosition.Left,
+                ReportTheme.ProtectaLetter => ReportLogoPosition.Right,
+                _ => ReportLogoPosition.None,
+            };
+
+        var logoName = resolvedLogoPos == ReportLogoPosition.None
+            ? null
+            : (string.IsNullOrWhiteSpace(def.HeaderImageAsset) ? "Logo-Protecta-Security.png" : def.HeaderImageAsset);
 
         var templateModel = new
         {
             theme = themeKey,
             font_css = fontCss,
+            logo_position = resolvedLogoPos.ToString().ToLowerInvariant(),
             title = WebUtility.HtmlEncode(def.Title),
             subtitle = WebUtility.HtmlEncode(def.Subtitle ?? string.Empty),
             company_name = WebUtility.HtmlEncode(def.CompanyName),
@@ -74,6 +86,7 @@ public sealed class ScribanHtmlCompiler(CorporateAssetCache assetCache) : IPdfEn
             version = WebUtility.HtmlEncode(def.Version),
             orientation = def.Orientation == ReportOrientation.Landscape ? "landscape" : "portrait",
             watermark = WebUtility.HtmlEncode(def.Watermark ?? string.Empty),
+            watermark_layer = def.WatermarkLayer.ToString().ToLowerInvariant(),
             generated_date = model.GeneratedAtUtc.ToOffset(TimeSpan.FromHours(-5)).ToString("dd/MM/yyyy"),
             total_rows = model.TotalRows,
             correlation_id = WebUtility.HtmlEncode(correlationId),
@@ -90,12 +103,44 @@ public sealed class ScribanHtmlCompiler(CorporateAssetCache assetCache) : IPdfEn
                     reference = WebUtility.HtmlEncode(model.LetterHeader.Reference ?? string.Empty),
                     show_dashed_divider = model.LetterHeader.ShowDashedDivider,
                 },
+            memo_header = model.MemoHeader is null
+                ? null
+                : new
+                {
+                    from = WebUtility.HtmlEncode(model.MemoHeader.From),
+                    to = WebUtility.HtmlEncode(model.MemoHeader.To),
+                    date = WebUtility.HtmlEncode(model.MemoHeader.Date),
+                    subject = WebUtility.HtmlEncode(model.MemoHeader.Subject),
+                },
             header_fields = model.HeaderFields.Select(f => new
             {
                 label = WebUtility.HtmlEncode(f.Label),
                 formatted_value = WebUtility.HtmlEncode(f.FormattedValue),
             }).ToArray(),
             section_boxes = MapSectionBoxes(model.SectionBoxes),
+            form_sections = model.FormSections.Select(fs => new
+            {
+                banner_title = WebUtility.HtmlEncode(fs.BannerTitle),
+                checkbox_rows = fs.CheckboxRows.Select(cr => new
+                {
+                    label = WebUtility.HtmlEncode(cr.Label),
+                    options = cr.Options.Select(o => new
+                    {
+                        label = WebUtility.HtmlEncode(o.Label),
+                        is_checked = o.IsChecked,
+                    }).ToArray(),
+                }).ToArray(),
+                field_rows = fs.FieldRows.Select(fr => new
+                {
+                    cells = fr.Cells.Select(c => new
+                    {
+                        label = WebUtility.HtmlEncode(c.Label),
+                        formatted_value = WebUtility.HtmlEncode(c.FormattedValue),
+                    }).ToArray(),
+                }).ToArray(),
+                paragraphs = fs.Paragraphs.Select(WebUtility.HtmlEncode).ToArray(),
+                centered_highlight = WebUtility.HtmlEncode(fs.CenteredHighlight ?? string.Empty),
+            }).ToArray(),
             post_section_boxes = MapSectionBoxes(model.PostTableSectionBoxes),
             body_paragraphs = model.BodyParagraphs.Select(p => WebUtility.HtmlEncode(p.Trim('*'))).ToArray(),
             post_paragraphs = model.PostTableParagraphs.Select(p => WebUtility.HtmlEncode(p.Trim('*'))).ToArray(),
@@ -129,6 +174,20 @@ public sealed class ScribanHtmlCompiler(CorporateAssetCache assetCache) : IPdfEn
                 subtotal_cells = g.SubtotalCells?.Select(WebUtility.HtmlEncode).ToArray(),
             }).ToArray(),
             grand_total_cells = model.GrandTotalCells?.Select(WebUtility.HtmlEncode).ToArray(),
+            additional_tables = model.AdditionalTables.Select(at => new
+            {
+                title = WebUtility.HtmlEncode(at.Title ?? string.Empty),
+                columns = at.Columns.Select(c => new
+                {
+                    label = WebUtility.HtmlEncode(c.Label),
+                    align = c.Alignment.ToString().ToLowerInvariant(),
+                }).ToArray(),
+                rows = at.Rows.Select(r => new
+                {
+                    cells = r.Cells.Select(WebUtility.HtmlEncode).ToArray(),
+                }).ToArray(),
+                grand_total_cells = at.GrandTotalCells?.Select(WebUtility.HtmlEncode).ToArray(),
+            }).ToArray(),
             summary_items = model.SummaryItems.Select(s => new
             {
                 label = WebUtility.HtmlEncode(s.Label),
@@ -149,7 +208,17 @@ public sealed class ScribanHtmlCompiler(CorporateAssetCache assetCache) : IPdfEn
                     signer_role = WebUtility.HtmlEncode(def.Signature.SignerRole ?? string.Empty),
                     image_uri = assetCache.GetImageDataUri(def.Signature.ImageAsset),
                     left_aligned = def.Signature.LeftAligned,
+                    right_aligned = def.Signature.RightAligned,
+                    show_line = def.Signature.ShowLine,
+                    closing_text = WebUtility.HtmlEncode(def.Signature.ClosingText ?? string.Empty),
                 },
+            signature_grid = def.SignatureGrid is null
+                ? null
+                : new
+                {
+                    box_labels = def.SignatureGrid.BoxLabels.Select(WebUtility.HtmlEncode).ToArray(),
+                },
+            footer_location_date = WebUtility.HtmlEncode(model.FooterLocationDate ?? string.Empty),
         };
 
         var scriptObject = new ScriptObject();

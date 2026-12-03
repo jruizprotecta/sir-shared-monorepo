@@ -151,6 +151,7 @@ public sealed class PdfReportGenerator(
     /// <param name="correlationId">Correlación HTTP.</param>
     /// <param name="allowAsyncQueue">Indica si se deriva a cola en segundo plano cuando excede MaxSyncRows.</param>
     /// <param name="cancellationToken">Señal de cancelación.</param>
+    /// <param name="additionalDatasets">Conjuntos de filas opcionales para tablas adicionales (multi-tabla).</param>
     /// <returns>Documento generado, acuse de cola asíncrona o error controlado.</returns>
     public async Task<Result<ReportOutput>> GenerateAsync<TItem>(
         ReportDefinition definition,
@@ -160,7 +161,8 @@ public sealed class PdfReportGenerator(
         ReportEngineKind? engineOverride = null,
         string? correlationId = null,
         bool allowAsyncQueue = true,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlyDictionary<string, IEnumerable<object>>? additionalDatasets = null)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(items);
@@ -177,7 +179,7 @@ public sealed class PdfReportGenerator(
                     $"El reporte supera el límite síncrono de {options.MaxSyncRows:N0} filas (~250 páginas) y debe ejecutarse de forma asíncrona.");
             }
 
-            var jobId = EnqueueBackgroundJob(definition, items, parameters, format, corr);
+            var jobId = EnqueueBackgroundJob(definition, items, parameters, format, corr, additionalDatasets);
             return Result.Success(new ReportOutput(
                 Content: [],
                 ContentType: "application/json",
@@ -192,7 +194,7 @@ public sealed class PdfReportGenerator(
                 JobId: jobId));
         }
 
-        return await ExecuteRenderCoreAsync(definition, items, parameters, format, engineOverride, corr, cancellationToken);
+        return await ExecuteRenderCoreAsync(definition, items, parameters, format, engineOverride, corr, additionalDatasets, cancellationToken);
     }
 
     /// <summary>
@@ -241,6 +243,7 @@ public sealed class PdfReportGenerator(
     /// <param name="format">Formato de salida.</param>
     /// <param name="engineOverride">Motor solicitado.</param>
     /// <param name="correlationId">Correlación HTTP.</param>
+    /// <param name="additionalDatasets">Conjuntos de filas opcionales para tablas adicionales.</param>
     /// <param name="cancellationToken">Señal de cancelación.</param>
     /// <returns>Resultado con bytes, duración y hash SHA-256.</returns>
     private async Task<Result<ReportOutput>> ExecuteRenderCoreAsync<TItem>(
@@ -250,6 +253,7 @@ public sealed class PdfReportGenerator(
         ReportOutputFormat format,
         ReportEngineKind? engineOverride,
         string correlationId,
+        IReadOnlyDictionary<string, IEnumerable<object>>? additionalDatasets,
         CancellationToken cancellationToken)
     {
         var sw = Stopwatch.StartNew();
@@ -261,7 +265,7 @@ public sealed class PdfReportGenerator(
         try
         {
             using var slot = await concurrencyGuard.AcquireAsync(items.Count, timeoutCts.Token);
-            var model = ReportSummaryCalculator.Compute(definition, items, parameters, DateTimeOffset.UtcNow);
+            var model = ReportSummaryCalculator.Compute(definition, items, parameters, DateTimeOffset.UtcNow, additionalDatasets);
 
             (byte[] content, string contentType) rendered;
             var actualEngine = selectedEngine;
@@ -355,25 +359,31 @@ public sealed class PdfReportGenerator(
     /// <param name="parameters">Parámetros.</param>
     /// <param name="format">Formato de salida.</param>
     /// <param name="correlationId">Correlación HTTP.</param>
+    /// <param name="additionalDatasets">Conjuntos de filas opcionales para tablas adicionales.</param>
     /// <returns>Identificador del trabajo encolado.</returns>
     private string EnqueueBackgroundJob<TItem>(
         ReportDefinition definition,
         IReadOnlyList<TItem> items,
         IReadOnlyDictionary<string, string?>? parameters,
         ReportOutputFormat format,
-        string correlationId)
+        string correlationId,
+        IReadOnlyDictionary<string, IEnumerable<object>>? additionalDatasets)
     {
         PruneExpiredJobs();
         var jobId = $"rpt-{Guid.NewGuid():N}";
         var created = DateTimeOffset.UtcNow;
         var snapshot = items.ToArray();
+        var additionalSnapshot = additionalDatasets?.ToDictionary(
+            kv => kv.Key,
+            kv => (IEnumerable<object>)kv.Value.ToArray(),
+            StringComparer.OrdinalIgnoreCase);
         jobs[jobId] = new ReportJobStatus(jobId, definition.ReportCode, "Queued", created, null, null, null);
 
         _ = Task.Run(async () =>
         {
             jobs[jobId] = new ReportJobStatus(jobId, definition.ReportCode, "Processing", created, null, null, null);
             var result = await ExecuteRenderCoreAsync(
-                definition, snapshot, parameters, format, ReportEngineKind.MigraDoc, correlationId, CancellationToken.None);
+                definition, snapshot, parameters, format, ReportEngineKind.MigraDoc, correlationId, additionalSnapshot, CancellationToken.None);
 
             jobs[jobId] = result.IsSuccess
                 ? new ReportJobStatus(jobId, definition.ReportCode, "Completed", created, DateTimeOffset.UtcNow, result.Value, null)

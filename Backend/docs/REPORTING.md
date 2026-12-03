@@ -26,7 +26,7 @@ Consulta el ejemplo real en `services/certificaciones/`:
 - Adaptador en `Infrastructure`: `services/certificaciones/Infrastructure/Adapters/Reporting/CertificacionesReportRenderer.cs`
 - Definición declarativa versionada: `services/certificaciones/Infrastructure/Adapters/Reporting/Definitions/PP_RPT_ANTCERTIFICADO.v1.report.json`
 
-### Paso 4: Exponer el endpoint en el controlador
+### Paso 4: Exponer el endpoint en el controlador (vía `IRequestDispatcher`)
 ```csharp
 [HttpGet("policies/{policy_number}/beneficiaries/{beneficiary_order}/study-certificates/report")]
 [OperationSecurity("read:study-certificates")]
@@ -36,7 +36,7 @@ public async Task<IActionResult> DownloadReportAsync(
     [FromQuery(Name = "engine")] string? engine,
     CancellationToken cancellationToken)
 {
-    var result = await reportHandler.HandleAsync(
+    var result = await dispatcher.QueryAsync(
         new GenerateStudyCertificatesReportQuery(
             request.PolicyNumber,
             request.BeneficiaryOrder,
@@ -74,14 +74,16 @@ var result = await reportGenerator.GenerateAutoAsync(
 - `COD_*` / `NUM_*` / `IND_*` / `EST_*`: Código centrado.
 - Más de 8 columnas cambia automáticamente a orientación **Horizontal (`Landscape`)**.
 
-### Modo B — Definición Declarativa Versionada (`.v1.report.json`) y 4 Temas Reales
-`SIR.Reporting` incluye los **4 temas visuales reales** relevados de los reportes oficiales de Protecta Security / SEACSA (sin temas modernos ficticios):
-- **`seacsa_classic`**: Times New Roman B/N, compañía/división arriba izquierda, título subrayado, `Fecha`/`Pág. 1/N` arriba derecha, tablas con borde negro / `section_boxes` / `group_summary_cards`, pie `Sistema Previsional / Subsistema`.
-- **`protecta_formal`**: Arial + `Logo-Protecta-Security.png` arriba izquierda, cajas numeradas sin cuadrícula interior (`1.- Antecedentes`), párrafos legales y firma.
-- **`protecta_letter`**: Arial + `Logo-Protecta-Security.png` arriba derecha, sello `URGENTE / Area de Operaciones`, destinatario, separador punteado, tabla y firma izquierda.
+### Modo B — Definición Declarativa Versionada (`.v1.report.json`) y 6 Temas Reales
+`SIR.Reporting` incluye los **6 temas visuales reales** relevados de los 80 PDFs oficiales de Protecta Security / SEACSA (sin temas modernos ficticios):
+- **`seacsa_classic`**: Times New Roman B/N, compañía/división arriba izquierda, título subrayado, `Fecha`/`Pág. 1/N` arriba derecha, tablas con borde negro / `additional_tables` (multi-tabla) / `section_boxes` / `group_summary_cards`, pie `Sistema Previsional / Subsistema`.
+- **`protecta_formal`**: Arial + logo configurable (`logo_position`: `left` en Endosos, `right` en Pólizas con `Logo-Protecta-Bice.png`, o `none` en hojas preimpresas), cajas numeradas sin cuadrícula interior (`1.- Antecedentes`), párrafos legales y firma.
+- **`protecta_letter`**: Arial + logo arriba derecha (o `none` en constancias/certificados sobre hoja membretada), sello `URGENTE / Area de Operaciones`, destinatario, separador punteado, tabla y firma.
 - **`sbs_regulatory`**: Times New Roman compacto horizontal, tabla B/N con doble fila de cabecera (`/2../16`) y notas legales `/1` a `/16` al pie.
+- **`protecta_memo`**: Memorándum interno (`MEMORANDUM N° ...`, bloque `De / Para / Fecha / Motivo` con línea horizontal, párrafos, tabla clave-valor, `Atentamente,` y firma a la derecha).
+- **`protecta_form`**: Formulario oficial (título subrayado, encabezados en barra negra con texto blanco `Parte I / Parte II`, casillas checkbox `[x]`/`[ ]`, cuadrículas de campos y cuadro de 3 cajas Firma / Huella Digital / Ejecutivo).
 
-Para reportes corporativos guarda un archivo `.v1.report.json` dentro de `Infrastructure/Adapters/Reporting/Definitions/` y regístralo como `EmbeddedResource` (consulta los 6 ejemplos completos en `tests/Reporting/RealReportReplicasTests.cs`).
+Para reportes corporativos guarda un archivo `.v1.report.json` dentro de `Infrastructure/Adapters/Reporting/Definitions/` y regístralo como `EmbeddedResource` (consulta los 10 ejemplos completos en `tests/Reporting/RealReportReplicasTests.cs`). Si el reporte tiene varias tablas en la misma hoja, decláralas en `additional_tables` y pasa sus datasets mediante el parámetro opcional `additionalDatasets` de `IPdfReportGenerator.GenerateAsync(...)`.
 
 También puedes autogenerar el JSON inicial a partir de cualquiera de los archivos `.TTX` heredados usando:
 ```csharp

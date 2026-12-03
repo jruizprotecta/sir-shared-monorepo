@@ -52,6 +52,7 @@ public sealed class ReportingEngineTests(ITestOutputHelper output)
             Archetype = ReportArchetype.Voucher,
             Orientation = ReportOrientation.Portrait,
             Watermark = "DEFINITIVO",
+            WatermarkLayer = ReportWatermarkLayer.Front,
             HeaderFields =
             [
                 new("NUM_POLIZA", "N° Póliza", ReportFieldFormat.Code),

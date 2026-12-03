@@ -471,6 +471,448 @@ public sealed class RealReportReplicasTests
         ExportSample("REPLICA_06_PD_Rpt_SbsTasaCot.pdf", result.Value.Content);
     }
 
+    private sealed record ReliqBeneficiarioRow(
+        string Reliquidado,
+        string Pension,
+        int NumOrden,
+        string TipoIdent,
+        string NroIdent,
+        string Nombre,
+        string Parentesco,
+        string Desde,
+        string Hasta);
+
+    private sealed record ReliqPagoRow(
+        int NumOrden,
+        string Periodo,
+        string Concepto,
+        string FechaInicio,
+        string FechaFin,
+        decimal MontoAnterior,
+        decimal MontoActual,
+        decimal Diferencia,
+        string Moneda);
+
+    private sealed record ReliqModalidadRow(
+        int NumOrden,
+        string Concepto,
+        string FechaInicio,
+        decimal NumCuotas,
+        string FechaFin,
+        string Moneda,
+        decimal MontoTotal,
+        decimal MontoCuota,
+        decimal MontoUltCuota);
+
+    /// <summary>
+    /// Réplica visual de A.pdf (Memorándum interno) usando el nuevo tema ProtectaMemo.
+    /// </summary>
+    [Fact]
+    public async Task Replica07_Memorandum_ProtectaMemo_GeneratesPdfAndHtml()
+    {
+        var generator = CreateGenerator();
+        var def = new ReportDefinition
+        {
+            ReportCode = "PP_RPT_MEMORANDUM",
+            Version = "v1",
+            Theme = ReportTheme.ProtectaMemo,
+            Title = "MEMORANDUM N° OP79264/26",
+            Orientation = ReportOrientation.Portrait,
+            MemoHeader = new ReportMemoHeaderDefinition(
+                FromTemplate: "{{de}}",
+                ToTemplate: "{{para}}",
+                DateTemplate: "{{fecha}}",
+                SubjectTemplate: "{{motivo}}"),
+            BodyParagraphs =
+            [
+                "Les agradeceremos proceder con la Regularización pago según lo indicado.",
+                "El registro de la reserva adicional se solicitó a Contabilidad mediante MEMORANDUM N° {{nro_memo}}.",
+                "Adjuntamos el detalle para la generación de la transferencia respectiva:",
+            ],
+            HeaderFields =
+            [
+                new("producto", "Producto"),
+                new("polizas", "Pólizas", ReportFieldFormat.Code),
+                new("tipo_pension", "Tipo de Pensión"),
+                new("cliente", "Cliente"),
+                new("beneficiario", "Beneficiarios"),
+                new("monto_reserva", "Monto de la Reserva", ReportFieldFormat.Currency),
+                new("prima", "PRIMA", ReportFieldFormat.Currency),
+            ],
+            Signature = new ReportSignatureDefinition(
+                SignerName: "Yvan Ruiz",
+                RightAligned: true,
+                ShowLine: true,
+                ClosingText: "Atentamente,"),
+        };
+
+        var parameters = new Dictionary<string, string?>
+        {
+            ["nro_memo"] = "OP79264/26",
+            ["de"] = "Yvan Ruiz - Jefe de Operaciones.",
+            ["para"] = "Guillermo Kocnim Vhiock - Gerente de Finanzas, Administración y Riesgos",
+            ["fecha"] = "13 de noviembre de 2026",
+            ["motivo"] = "Renta Vitalicias - Pago Recurrente (Regularización).",
+            ["producto"] = "Renta Vitalicias",
+            ["polizas"] = "7969",
+            ["tipo_pension"] = "SOBREVIVENCIA",
+            ["cliente"] = "ARMIN JONATHAN FARFAN ALEGRIA",
+            ["beneficiario"] = "TANIA YOVANA MOLINA RONCAL DE FARFAN",
+            ["monto_reserva"] = "120.09",
+            ["prima"] = "120.09",
+        };
+
+        var pdfRes = await generator.GenerateAsync(def, Array.Empty<object>(), parameters);
+        Assert.True(pdfRes.IsSuccess, pdfRes.IsFailure ? pdfRes.Error.Message : null);
+        Assert.StartsWith("%PDF-", Encoding.ASCII.GetString(pdfRes.Value.Content, 0, 5));
+
+        var htmlRes = await generator.GenerateAsync(def, Array.Empty<object>(), parameters, ReportOutputFormat.Html);
+        Assert.True(htmlRes.IsSuccess);
+        Assert.Contains("MEMORANDUM", Encoding.UTF8.GetString(htmlRes.Value.Content));
+
+        ExportSample("REPLICA_07_Memorandum_ProtectaMemo.pdf", pdfRes.Value.Content);
+    }
+
+    /// <summary>
+    /// Réplica visual de 3.CERTIFICADO DE SUPERVIVENCIA_mseacsa_408.pdf usando el tema ProtectaForm
+    /// (barras negras, checkboxes [x]/[ ], cuadrículas de campos y pie de 3 cajas Firma/Huella/Ejecutivo).
+    /// </summary>
+    [Fact]
+    public async Task Replica08_CertificadoSupervivencia_ProtectaForm_GeneratesPdfAndHtml()
+    {
+        var generator = CreateGenerator();
+        var def = new ReportDefinition
+        {
+            ReportCode = "PP_RPT_CERTIFICADOSUPERV",
+            Version = "v1",
+            Theme = ReportTheme.ProtectaForm,
+            Title = "Certificado de Supervivencia",
+            Orientation = ReportOrientation.Portrait,
+            FormSections =
+            [
+                new ReportFormSectionDefinition(
+                    BannerTitle: "Parte I : Identificación del Declarante",
+                    CheckboxRows:
+                    [
+                        new("Identificación :", [
+                            new("Afiliado", "es_afiliado"),
+                            new("Beneficiario", "es_beneficiario"),
+                        ]),
+                        new("Tipo de Pensión :", [
+                            new("Jubilación", "es_jubilacion"),
+                            new("Sobrevivencia", "es_sobrevivencia"),
+                            new("Invalidez", "es_invalidez"),
+                        ]),
+                    ],
+                    FieldRows:
+                    [
+                        new([
+                            new("nombre_afiliado", "Nombre del Afiliado :"),
+                            new("doc_afiliado", "Tipo y Número Documento", ReportFieldFormat.Code),
+                            new("poliza", "Número de Póliza :", ReportFieldFormat.Code),
+                        ]),
+                        new([
+                            new("nombre_beneficiario", "Nombre del Beneficiario :"),
+                            new("doc_beneficiario", "Tipo y Número Documento", ReportFieldFormat.Code),
+                        ]),
+                    ]),
+                new ReportFormSectionDefinition(
+                    BannerTitle: "Parte II : Solicitud",
+                    Paragraphs:
+                    [
+                        "Por medio de la presente, PROTECTA S.A. COMPAÑÍA DE SEGUROS Y REASEGUROS declara haber constatado la supervivencia de la persona que presenta esta documentación.",
+                        "Se expide el presente documento de conformidad con el Art. 57 de la Resolución N° 232-98 EF/SAFP, que establece la obligación de los afiliados pensionistas y a los beneficiarios presentar semestralmente un Certificado de Supervivencia.",
+                        "Este documento es válido para afiliados pensionistas o beneficiarios mayores de edad, los menores de edad deberán acreditar su supervivencia mediante documentación establecida de acuerdo a ley.",
+                    ],
+                    CenteredHighlightTemplate: "Válido desde {{vigencia_desde}} al {{vigencia_hasta}}"),
+            ],
+            BodyParagraphs =
+            [
+                "**Importante : Documentación que identifica a menor de edad :**",
+                "Si puede acudir a PROTECTA o Agencia de su AFP : >Certificado Policial o Notarial (En caso no tenga documento con foto). >DNI de menor de edad. >Partida de Nacimiento y algún documento con fotografía.",
+                "Si se encuentra imposibilitado físicamente de acudir a PROTECTA o Agencia de su AFP : >Certificado Policial o Notarial. >Certificado o constancia médico (en caso se encuentre enfermo). >Certificado o movimiento migratorio (en caso se encuentre de viaje).",
+            ],
+            SignatureGrid = new ReportSignatureGridDefinition(
+                [
+                    "Firma del Cliente\n(igual al Documento de identidad)",
+                    "Huella Digital\n(índice Derecho)",
+                    "Firma y Nombre del Ejecutivo de\nServicio al Cliente",
+                ],
+                BoxHeightCm: 2.1),
+            FooterLocationDateTemplate = "Surquillo, {{fecha_emision_larga}}",
+        };
+
+        var parameters = new Dictionary<string, string?>
+        {
+            ["es_afiliado"] = "true",
+            ["es_beneficiario"] = "false",
+            ["es_jubilacion"] = "true",
+            ["es_sobrevivencia"] = "false",
+            ["es_invalidez"] = "false",
+            ["nombre_afiliado"] = "YOHENORI ABARCA MANRIQUE",
+            ["doc_afiliado"] = "DNI - 21836640",
+            ["poliza"] = "0000012989",
+            ["nombre_beneficiario"] = string.Empty,
+            ["doc_beneficiario"] = string.Empty,
+            ["vigencia_desde"] = "01/12/2024",
+            ["vigencia_hasta"] = "01/12/2025",
+            ["fecha_emision_larga"] = "sábado 1 de junio de 2024",
+        };
+
+        var pdfRes = await generator.GenerateAsync(def, Array.Empty<object>(), parameters);
+        Assert.True(pdfRes.IsSuccess, pdfRes.IsFailure ? pdfRes.Error.Message : null);
+        Assert.StartsWith("%PDF-", Encoding.ASCII.GetString(pdfRes.Value.Content, 0, 5));
+
+        using var ms = new MemoryStream(pdfRes.Value.Content);
+        using var pdf = PdfReader.Open(ms, PdfDocumentOpenMode.Import);
+        Assert.Equal(1, pdf.PageCount);
+
+        var htmlRes = await generator.GenerateAsync(def, Array.Empty<object>(), parameters, ReportOutputFormat.Html);
+        Assert.True(htmlRes.IsSuccess);
+        var decodedHtml = System.Net.WebUtility.HtmlDecode(Encoding.UTF8.GetString(htmlRes.Value.Content));
+        Assert.Contains("Parte I : Identificación del Declarante", decodedHtml);
+
+        ExportSample("REPLICA_08_CertificadoSupervivencia_ProtectaForm.pdf", pdfRes.Value.Content);
+    }
+
+    /// <summary>
+    /// Réplica visual de pp_rpt_reliquidacion.pdf (3 tablas distintas en una misma hoja bajo SeacsaClassic)
+    /// usando la nueva capacidad multi-tabla AdditionalTables.
+    /// </summary>
+    [Fact]
+    public async Task Replica09_Reliquidacion_SeacsaClassic_MultiTable_GeneratesPdfAndHtml()
+    {
+        var generator = CreateGenerator();
+        var def = new ReportDefinition
+        {
+            ReportCode = "PP_RPT_RELIQUIDACION",
+            Version = "v1",
+            Theme = ReportTheme.SeacsaClassic,
+            Title = "INFORME DE DETALLE DE LA RELIQUIDACION",
+            Orientation = ReportOrientation.Portrait,
+            HeaderFields =
+            [
+                new("nro_reliq", "N° de Reliquidación", ReportFieldFormat.Integer),
+                new("poliza", "Póliza Reliquidada", ReportFieldFormat.Code),
+                new("endoso", "N° de Endoso", ReportFieldFormat.Integer),
+                new("observaciones", "Observaciones"),
+                new("fec_reliq", "Fecha de Reliquidación", ReportFieldFormat.Date, RightSide: true),
+                new("per_desde", "Período Reliquidado Desde", ReportFieldFormat.Code, RightSide: true),
+                new("per_hasta", "Período Reliquidado Hasta", ReportFieldFormat.Code, RightSide: true),
+            ],
+            AdditionalTables =
+            [
+                new ReportAdditionalTableDefinition(
+                    Key: "beneficiarios",
+                    Title: "Beneficiarios Reliquidados",
+                    Columns:
+                    [
+                        new("Reliquidado", "Reliquidado?", ReportFieldFormat.Code, ReportAlignment.Center, 0.8),
+                        new("Pension", "Pensión", ReportFieldFormat.Code, ReportAlignment.Center, 0.7),
+                        new("NumOrden", "N° Orden", ReportFieldFormat.Integer, ReportAlignment.Center, 0.65),
+                        new("TipoIdent", "Tipo Ident.", ReportFieldFormat.Code, ReportAlignment.Center, 0.8),
+                        new("NroIdent", "Nro. Ident.", ReportFieldFormat.Code, ReportAlignment.Center, 1.0),
+                        new("Nombre", "Nombre", ReportFieldFormat.Text, ReportAlignment.Left, 2.8),
+                        new("Parentesco", "Parentesco", ReportFieldFormat.Code, ReportAlignment.Center, 0.8),
+                        new("Desde", "Desde", ReportFieldFormat.Code, ReportAlignment.Center, 0.75),
+                        new("Hasta", "Hasta", ReportFieldFormat.Code, ReportAlignment.Center, 0.75),
+                    ]),
+                new ReportAdditionalTableDefinition(
+                    Key: "pagos",
+                    Title: "Pagos Reliquidados por Beneficiario",
+                    Columns:
+                    [
+                        new("NumOrden", "N° Orden", ReportFieldFormat.Integer, ReportAlignment.Center, 0.65),
+                        new("Periodo", "Periodo", ReportFieldFormat.Code, ReportAlignment.Center, 0.8),
+                        new("Concepto", "Concepto", ReportFieldFormat.Text, ReportAlignment.Left, 2.2),
+                        new("FechaInicio", "Fecha Inicio", ReportFieldFormat.Code, ReportAlignment.Center, 1.0),
+                        new("FechaFin", "Fecha Fin", ReportFieldFormat.Code, ReportAlignment.Center, 1.0),
+                        new("MontoAnterior", "Monto Anterior", ReportFieldFormat.Currency, ReportAlignment.Right, 1.0),
+                        new("MontoActual", "Monto Actual", ReportFieldFormat.Currency, ReportAlignment.Right, 1.0),
+                        new("Diferencia", "Diferencia", ReportFieldFormat.Currency, ReportAlignment.Right, 1.0, ReportAggregate.Sum),
+                        new("Moneda", "Moneda", ReportFieldFormat.Code, ReportAlignment.Center, 0.65),
+                    ]),
+                new ReportAdditionalTableDefinition(
+                    Key: "modalidad",
+                    Title: "Modalidad de Pago",
+                    Columns:
+                    [
+                        new("NumOrden", "N° Orden", ReportFieldFormat.Integer, ReportAlignment.Center, 0.65),
+                        new("Concepto", "Concepto Reliquidado", ReportFieldFormat.Text, ReportAlignment.Left, 2.3),
+                        new("FechaInicio", "Fecha de Inicio", ReportFieldFormat.Code, ReportAlignment.Center, 1.0),
+                        new("NumCuotas", "N° Cuotas", ReportFieldFormat.Currency, ReportAlignment.Right, 0.8),
+                        new("FechaFin", "Fecha de Fin", ReportFieldFormat.Code, ReportAlignment.Center, 1.0),
+                        new("Moneda", "Moneda", ReportFieldFormat.Code, ReportAlignment.Center, 0.65),
+                        new("MontoTotal", "Monto Total", ReportFieldFormat.Currency, ReportAlignment.Right, 1.0),
+                        new("MontoCuota", "Monto Cuota", ReportFieldFormat.Currency, ReportAlignment.Right, 1.0),
+                        new("MontoUltCuota", "Monto Últ. Cuota", ReportFieldFormat.Currency, ReportAlignment.Right, 1.0),
+                    ]),
+            ],
+        };
+
+        var parameters = new Dictionary<string, string?>
+        {
+            ["nro_reliq"] = "19",
+            ["poliza"] = "0000000631",
+            ["endoso"] = "4",
+            ["observaciones"] = string.Empty,
+            ["fec_reliq"] = "20260803",
+            ["per_desde"] = "01/2026",
+            ["per_hasta"] = "06/2026",
+        };
+
+        var additionalDatasets = new Dictionary<string, IEnumerable<object>>
+        {
+            ["beneficiarios"] = new ReliqBeneficiarioRow[]
+            {
+                new("SI", "SI", 2, "DNI", "26600871", "CABRERA POSADAS MARTIN", "11", "01/2026", "06/2026"),
+            },
+            ["pagos"] = new ReliqPagoRow[]
+            {
+                new(2, "01/2026", "RENTA RETROACTIVA", "01/01/2026", "31/01/2026", 0.00m, 113.57m, 113.57m, "US"),
+                new(2, "02/2026", "RENTA RETROACTIVA", "01/02/2026", "28/02/2026", 0.00m, 113.57m, 113.57m, "US"),
+                new(2, "03/2026", "RENTA RETROACTIVA", "01/03/2026", "31/03/2026", 0.00m, 113.57m, 113.57m, "US"),
+                new(2, "04/2026", "RENTA RETROACTIVA", "01/04/2026", "30/04/2026", 0.00m, 113.57m, 113.57m, "US"),
+                new(2, "05/2026", "RENTA RETROACTIVA", "01/05/2026", "31/05/2026", 0.00m, 113.57m, 113.57m, "US"),
+                new(2, "06/2026", "RENTA RETROACTIVA", "01/06/2026", "30/06/2026", 0.00m, 113.57m, 113.57m, "US"),
+            },
+            ["modalidad"] = new ReliqModalidadRow[]
+            {
+                new(2, "RENTA RETROACTIVA", "01/07/2026", 4.00m, "31/10/2026", "US", 681.42m, 170.36m, 170.34m),
+            },
+        };
+
+        var pdfRes = await generator.GenerateAsync(
+            def,
+            Array.Empty<object>(),
+            parameters,
+            ReportOutputFormat.Pdf,
+            additionalDatasets: additionalDatasets);
+
+        Assert.True(pdfRes.IsSuccess, pdfRes.IsFailure ? pdfRes.Error.Message : null);
+        Assert.StartsWith("%PDF-", Encoding.ASCII.GetString(pdfRes.Value.Content, 0, 5));
+
+        var htmlRes = await generator.GenerateAsync(
+            def,
+            Array.Empty<object>(),
+            parameters,
+            ReportOutputFormat.Html,
+            additionalDatasets: additionalDatasets);
+        Assert.True(htmlRes.IsSuccess);
+        var html = Encoding.UTF8.GetString(htmlRes.Value.Content);
+        Assert.Contains("Beneficiarios Reliquidados", html);
+        Assert.Contains("Modalidad de Pago", html);
+
+        ExportSample("REPLICA_09_PP_Rpt_Reliquidacion_MultiTable.pdf", pdfRes.Value.Content);
+    }
+
+    /// <summary>
+    /// Réplica visual de 0000000173 PD_Rpt_PolizaDef.pdf usando ProtectaFormal con LogoPosition.Right
+    /// y el nuevo asset oficial Logo-Protecta-Bice.jpg.
+    /// </summary>
+    [Fact]
+    public async Task Replica10_PolizaDef_ProtectaFormal_LogoBiceRight_GeneratesPdf()
+    {
+        var generator = CreateGenerator();
+        var def = new ReportDefinition
+        {
+            ReportCode = "PD_RPT_POLIZADEF",
+            Version = "v1",
+            Theme = ReportTheme.ProtectaFormal,
+            LogoPosition = ReportLogoPosition.Right,
+            HeaderImageAsset = "Logo-Protecta-Bice.png",
+            Title = "PÓLIZA DE RENTAS VITALICIAS | CONDICIONES PARTICULARES",
+            Orientation = ReportOrientation.Portrait,
+            HeaderFields =
+            [
+                new("poliza", "N° de Póliza", ReportFieldFormat.Code, RightSide: true),
+                new("endoso", "N° de Endoso", ReportFieldFormat.Integer, RightSide: true),
+                new("fec_emision", "Fecha de Emisión", ReportFieldFormat.Date, RightSide: true),
+                new("fec_vigencia", "Fecha de Vigencia", ReportFieldFormat.Date, RightSide: true),
+            ],
+            SectionBoxes =
+            [
+                new ReportSectionBoxDefinition(
+                    "1.- Antecedentes del Titular",
+                    [
+                        new("nombres", "Nombres"),
+                        new("sexo", "Sexo"),
+                        new("direccion", "Dirección"),
+                        new("distrito", "Distrito"),
+                        new("provincia", "Provincia"),
+                        new("departamento", "Departamento"),
+                        new("nacionalidad", "Nacionalidad"),
+                        new("doc_tipo", "Documento de Identidad"),
+                        new("doc_num", "N° de Doc. de Identidad", ReportFieldFormat.Code),
+                        new("salud", "Institución de Salud"),
+                        new("afp", "AFP"),
+                        new("telefono", "Teléfono"),
+                        new("cuspp", "Cuspp", ReportFieldFormat.Code),
+                    ],
+                    Columns: 1),
+                new ReportSectionBoxDefinition(
+                    "2.- Renta Vitalicia",
+                    [
+                        new("tipo_pension", "Tipo de Pensión"),
+                        new("cobertura", "Cobertura"),
+                        new("moneda", "Moneda"),
+                        new("pension_ref", "Pensión Referencial"),
+                        new("tasa_venta", "Tasa de Venta"),
+                        new("meses_gar", "Meses Garantizados", ReportFieldFormat.Integer),
+                        new("anios_dif", "Años Diferidos", ReportFieldFormat.Integer),
+                        new("ini_pag", "Inicio Pag. Pensiones", ReportFieldFormat.Date),
+                        new("fin_gar", "Fin Per. Garantizado", ReportFieldFormat.Date),
+                    ],
+                    Columns: 1),
+            ],
+            SummaryItems =
+            [
+                new("cta_individual", "Cuenta Individual", ReportFieldFormat.Currency),
+                new("bono", "Bono", ReportFieldFormat.Currency),
+                new("total_prima", "Total Prima Cotizada", ReportFieldFormat.Currency, Emphasized: true),
+            ],
+        };
+
+        var parameters = new Dictionary<string, string?>
+        {
+            ["poliza"] = "0000000173",
+            ["endoso"] = "1",
+            ["fec_emision"] = "20100607",
+            ["fec_vigencia"] = "20100601",
+            ["nombres"] = "MANUEL ENRIQUE CORTEZ COLLANTES",
+            ["sexo"] = "MASCULINO",
+            ["direccion"] = "AV. ALFREDO MENDIOLA 5517 URB. VILLA DEL NORTE LO",
+            ["distrito"] = "LOS OLIVOS",
+            ["provincia"] = "LIMA",
+            ["departamento"] = "LIMA",
+            ["nacionalidad"] = "PERUANA",
+            ["doc_tipo"] = "D.N.I.",
+            ["doc_num"] = "08570723",
+            ["salud"] = "ESSALUD",
+            ["afp"] = "PRIMA",
+            ["telefono"] = "528-1598",
+            ["cuspp"] = "465581MCCTL0",
+            ["tipo_pension"] = "JUBILACION LEGAL - JUBILACION LEGAL",
+            ["cobertura"] = "RENTA TEMPORAL CON RENTA VITALICIA P. GARANTIZADO",
+            ["moneda"] = "DOLARES AMERICANOS",
+            ["pension_ref"] = "US$380.57",
+            ["tasa_venta"] = "4.55%",
+            ["meses_gar"] = "180",
+            ["anios_dif"] = "2",
+            ["ini_pag"] = "20120501",
+            ["fin_gar"] = "20270430",
+            ["cta_individual"] = "167854.79",
+            ["bono"] = "0.00",
+            ["total_prima"] = "167854.79",
+        };
+
+        var pdfRes = await generator.GenerateAsync(def, Array.Empty<object>(), parameters);
+        Assert.True(pdfRes.IsSuccess, pdfRes.IsFailure ? pdfRes.Error.Message : null);
+        Assert.StartsWith("%PDF-", Encoding.ASCII.GetString(pdfRes.Value.Content, 0, 5));
+
+        ExportSample("REPLICA_10_PD_Rpt_PolizaDef_LogoBiceRight.pdf", pdfRes.Value.Content);
+    }
+
     private static void ExportSample(string fileName, byte[] content)
     {
         var dir = Environment.GetEnvironmentVariable("SIR_EXPORT_SAMPLES_DIR");

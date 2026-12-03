@@ -16,19 +16,43 @@
     }
     .watermark {
       position: fixed;
-      top: 42%;
-      left: 18%;
-      transform: rotate(-35deg);
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) rotate(-38deg);
       font-size: 62px;
       font-weight: 700;
-      color: rgba(120, 120, 120, 0.14);
+      color: rgba(110, 110, 110, 0.16);
       pointer-events: none;
+      white-space: nowrap;
     }
+    .watermark.behind { z-index: -1; }
+    .watermark.front { z-index: 9999; }
     .classic-top { display: flex; justify-content: space-between; font-style: italic; font-size: 11px; margin-bottom: 6px; }
     .classic-title { text-align: center; font-weight: 700; font-size: 14px; text-decoration: underline; margin: 4px 0 2px 0; text-transform: uppercase; }
     .classic-subtitle { text-align: center; font-weight: 700; font-size: 12.5px; text-decoration: underline; margin: 0 0 10px 0; text-transform: uppercase; }
+    .formal-logo.left { text-align: left; }
+    .formal-logo.right { text-align: right; }
     .formal-logo img { height: 42px; margin-bottom: 8px; }
-    .formal-title { text-align: center; font-weight: 700; font-size: 17px; margin: 4px 0 12px 0; text-transform: uppercase; }
+    .formal-title { text-align: center; font-weight: 700; font-size: 16px; margin: 4px 0 12px 0; text-transform: uppercase; }
+    .memo-title { text-align: center; font-weight: 700; text-decoration: underline; font-size: 14px; margin: 6px 0 14px 0; text-transform: uppercase; }
+    .memo-hdr { width: 100%; border-collapse: collapse; margin-bottom: 8px; font-size: 12px; }
+    .memo-hdr td { padding: 3px 6px 3px 0; vertical-align: top; }
+    .memo-rule { border-bottom: 1.2px solid #000000; margin: 6px 0 12px 0; }
+    .form-title { text-align: center; font-family: Arial, sans-serif; font-weight: 700; font-size: 17px; border-bottom: 1.5px solid #000000; display: table; margin: 0 auto 14px auto; padding: 0 24px 2px 24px; }
+    .form-banner { background: #000000; color: #FFFFFF; font-family: Arial, sans-serif; font-weight: 700; font-size: 11.5px; padding: 3px 6px; margin-top: 8px; }
+    .form-box { border: 1px solid #000000; border-top: none; padding: 6px 8px; margin-bottom: 8px; }
+    .cb-row { display: flex; align-items: center; gap: 14px; padding: 4px 0; border-bottom: 0.5px solid #000000; }
+    .cb-row:last-child { border-bottom: none; }
+    .cb-box { display: inline-block; width: 18px; height: 14px; border: 1px solid #000000; text-align: center; line-height: 13px; font-weight: 700; margin-right: 4px; }
+    .form-grid { width: 100%; border-collapse: collapse; margin-bottom: 6px; font-size: 10.5px; }
+    .form-grid td { border: 1px solid #000000; padding: 3px 6px; }
+    .sig-grid { width: 100%; border-collapse: collapse; margin-top: 18px; page-break-inside: avoid; }
+    .sig-grid td { border: 1px solid #000000; text-align: center; padding: 4px 6px; font-size: 10px; }
+    .sig-grid tr.sig-space td { height: 64px; }
+    .add-table-title { font-weight: 700; font-style: italic; text-decoration: underline; font-size: 12px; margin: 10px 0 4px 0; }
+    .signature-box.right { text-align: right; }
+    .signature-box.right .signature-line { margin-left: auto; }
+    .footer-loc-date { margin-top: 18px; font-size: 11px; }
     .letter-logo { text-align: right; margin-bottom: 10px; }
     .letter-logo img { height: 42px; }
     .letter-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
@@ -52,10 +76,10 @@
     .summary-card .card-cell:first-child { border-right: 1px solid #000000; }
     .paragraphs p { text-align: justify; line-height: 1.4; margin: 0 0 8px 0; }
     .paragraphs p.bold-p { font-weight: 700; text-align: left; }
-    table.data-table { width: 100%; border-collapse: collapse; border: 1.2px solid #000000; margin-bottom: 10px; font-size: 10px; }
+    table.data-table { width: 100%; border-collapse: collapse; border: 1.2px solid #000000; margin-bottom: 10px; font-size: 10px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
     table.data-table thead { display: table-header-group; }
     table.data-table th { border: 1px solid #000000; padding: 4px; font-weight: 700; text-align: center; background: #FFFFFF; color: #000000; }
-    table.data-table td { border-left: 1px solid #000000; border-right: 1px solid #000000; padding: 3px 5px; }
+    table.data-table td { border-left: 1px solid #000000; border-right: 1px solid #000000; padding: 3px 5px; overflow-wrap: anywhere; word-break: break-word; }
     table.data-table.grid-rows td { border-bottom: 1px solid #000000; }
     tr.group-row td { border-top: 1px solid #000000; border-bottom: 1px solid #000000; font-weight: 700; }
     tr.subtotal-row td, tr.total-row td { border-top: 1px solid #000000; border-bottom: 1.5px solid #000000; font-weight: 700; }
@@ -80,7 +104,7 @@
   </style>
 </head>
 <body>
-  {{ if watermark && watermark != "" }}<div class="watermark">{{ watermark }}</div>{{ end }}
+  {{ if watermark && watermark != "" }}<div class="watermark {{ watermark_layer }}">{{ watermark }}</div>{{ end }}
 
   {{ if theme == "seacsa_classic" }}
     <div class="classic-top">
@@ -90,12 +114,28 @@
     <div class="classic-title">{{ title }}</div>
     {{ if subtitle && subtitle != "" }}<div class="classic-subtitle">{{ subtitle }}</div>{{ end }}
   {{ else if theme == "protecta_formal" }}
-    {{ if header_image_uri }}<div class="formal-logo"><img src="{{ header_image_uri }}" alt="Protecta Security" /></div>{{ end }}
+    {{ if header_image_uri }}<div class="formal-logo {{ logo_position }}"><img src="{{ header_image_uri }}" alt="Protecta Security" /></div>{{ end }}
     <div class="formal-title">{{ title }}</div>
   {{ else if theme == "protecta_letter" }}
-    {{ if header_image_uri }}<div class="letter-logo"><img src="{{ header_image_uri }}" alt="Protecta Security" /></div>{{ end }}
+    {{ if header_image_uri }}<div class="formal-logo {{ logo_position }}"><img src="{{ header_image_uri }}" alt="Protecta Security" /></div>{{ end }}
+  {{ else if theme == "protecta_memo" }}
+    {{ if header_image_uri }}<div class="formal-logo {{ logo_position }}"><img src="{{ header_image_uri }}" alt="Protecta Security" /></div>{{ end }}
+    <div class="memo-title">{{ title }}</div>
+  {{ else if theme == "protecta_form" }}
+    {{ if header_image_uri }}<div class="formal-logo {{ logo_position }}"><img src="{{ header_image_uri }}" alt="Protecta Security" /></div>{{ end }}
+    <div class="form-title">{{ title }}</div>
   {{ else }}
     <div class="sbs-title">{{ title }}</div>
+  {{ end }}
+
+  {{ if memo_header }}
+    <table class="memo-hdr">
+      {{ if memo_header.from != "" }}<tr><td style="width:14%">De</td><td style="width:4%">:</td><td>{{ memo_header.from }}</td></tr>{{ end }}
+      {{ if memo_header.to != "" }}<tr><td>Para</td><td>:</td><td>{{ memo_header.to }}</td></tr>{{ end }}
+      {{ if memo_header.date != "" }}<tr><td>Fecha</td><td>:</td><td>{{ memo_header.date }}</td></tr>{{ end }}
+      {{ if memo_header.subject != "" }}<tr><td>Motivo</td><td>:</td><td>{{ memo_header.subject }}</td></tr>{{ end }}
+    </table>
+    <div class="memo-rule"></div>
   {{ end }}
 
   {{ if letter_header }}
@@ -112,6 +152,12 @@
     {{ if letter_header.attention }}<div>Atención: {{ letter_header.attention }}</div>{{ end }}
     {{ if letter_header.reference }}<div style="margin-top:4px"><u>Referencia:</u> <strong>{{ letter_header.reference }}</strong></div>{{ end }}
     {{ if letter_header.show_dashed_divider }}<div class="dashed-divider"></div>{{ end }}
+  {{ end }}
+
+  {{ if theme == "protecta_memo" && body_paragraphs.size > 0 }}
+    <div class="paragraphs">
+      {{ for p in body_paragraphs }}<p>{{ p }}</p>{{ end }}
+    </div>
   {{ end }}
 
   {{ if header_fields.size > 0 }}
@@ -134,7 +180,33 @@
     </div>
   {{ end }}
 
-  {{ if body_paragraphs.size > 0 }}
+  {{ for fs in form_sections }}
+    <div class="form-banner">{{ fs.banner_title }}</div>
+    {{ if fs.checkbox_rows.size > 0 }}
+      <div class="form-box">
+        {{ for cr in fs.checkbox_rows }}
+        <div class="cb-row">
+          <span style="min-width:130px">{{ cr.label }}</span>
+          {{ for opt in cr.options }}<span><span class="cb-box">{{ if opt.is_checked }}x{{ end }}</span>{{ opt.label }}</span>{{ end }}
+        </div>
+        {{ end }}
+      </div>
+    {{ end }}
+    {{ for fr in fs.field_rows }}
+      <table class="form-grid">
+        <tr>{{ for c in fr.cells }}<td>{{ c.label }}</td>{{ end }}</tr>
+        <tr>{{ for c in fr.cells }}<td class="align-center">{{ c.formatted_value }}</td>{{ end }}</tr>
+      </table>
+    {{ end }}
+    {{ if fs.paragraphs.size > 0 || fs.centered_highlight != "" }}
+      <div class="form-box">
+        {{ for p in fs.paragraphs }}<p style="text-align:justify;margin:0 0 6px 0">{{ p }}</p>{{ end }}
+        {{ if fs.centered_highlight != "" }}<p class="align-center" style="margin:6px 0">{{ fs.centered_highlight }}</p>{{ end }}
+      </div>
+    {{ end }}
+  {{ end }}
+
+  {{ if theme != "protecta_memo" && body_paragraphs.size > 0 }}
     <div class="paragraphs">
       {{ for p in body_paragraphs }}<p>{{ p }}</p>{{ end }}
     </div>
@@ -178,6 +250,23 @@
     </table>
   {{ end }}
 
+  {{ for at in additional_tables }}
+    {{ if at.title != "" }}<div class="add-table-title">{{ at.title }}</div>{{ end }}
+    <table class="data-table {{ if theme != 'seacsa_classic' }}grid-rows{{ end }}">
+      <thead>
+        <tr>{{ for col in at.columns }}<th>{{ col.label }}</th>{{ end }}</tr>
+      </thead>
+      <tbody>
+        {{ for row in at.rows }}
+        <tr>{{ for cell in row.cells }}<td class="align-{{ at.columns[for.index].align }}">{{ cell }}</td>{{ end }}</tr>
+        {{ end }}
+        {{ if at.grand_total_cells }}
+        <tr class="total-row">{{ for cell in at.grand_total_cells }}<td class="{{ if for.index == 0 }}align-left{{ else }}align-{{ at.columns[for.index].align }}{{ end }}">{{ cell }}</td>{{ end }}</tr>
+        {{ end }}
+      </tbody>
+    </table>
+  {{ end }}
+
   {{ for box in post_section_boxes }}
     {{ if !box.title_inside_border && box.title != "" }}<div class="section-title">{{ box.title }}</div>{{ end }}
     <div class="section-box">
@@ -207,12 +296,24 @@
   {{ end }}
 
   {{ if signature }}
-    <div class="signature-box {{ if signature.left_aligned }}left{{ else }}center{{ end }}">
+    <div class="signature-box {{ if signature.right_aligned }}right{{ else if signature.left_aligned }}left{{ else }}center{{ end }}">
+      {{ if signature.closing_text != "" }}<div style="margin-bottom:22px">{{ signature.closing_text }}</div>{{ end }}
       {{ if signature.image_uri }}<img src="{{ signature.image_uri }}" alt="Firma" />{{ end }}
-      <div class="signature-line"></div>
+      {{ if signature.show_line }}<div class="signature-line"></div>{{ end }}
       <div><strong>{{ signature.signer_name }}</strong></div>
       {{ if signature.signer_role && signature.signer_role != "" }}<div>{{ signature.signer_role }}</div>{{ end }}
     </div>
+  {{ end }}
+
+  {{ if signature_grid }}
+    <table class="sig-grid">
+      <tr class="sig-space">{{ for lbl in signature_grid.box_labels }}<td></td>{{ end }}</tr>
+      <tr>{{ for lbl in signature_grid.box_labels }}<td>{{ lbl }}</td>{{ end }}</tr>
+    </table>
+  {{ end }}
+
+  {{ if footer_location_date && footer_location_date != "" }}
+    <div class="footer-loc-date">{{ footer_location_date }}</div>
   {{ end }}
 
   {{ if theme == "seacsa_classic" }}

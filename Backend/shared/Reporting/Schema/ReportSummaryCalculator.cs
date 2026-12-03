@@ -43,20 +43,46 @@ public sealed record ComputedChartBar(string Label, decimal Value, string Format
 
 public sealed record ComputedChart(string Title, string? Subtitle, IReadOnlyList<ComputedChartBar> Bars);
 
+public sealed record ComputedMemoHeader(string From, string To, string Date, string Subject);
+
+public sealed record ComputedCheckboxOption(string Label, bool IsChecked);
+
+public sealed record ComputedCheckboxRow(string Label, IReadOnlyList<ComputedCheckboxOption> Options);
+
+public sealed record ComputedFormFieldRow(IReadOnlyList<ComputedHeaderField> Cells);
+
+public sealed record ComputedFormSection(
+    string BannerTitle,
+    IReadOnlyList<ComputedCheckboxRow> CheckboxRows,
+    IReadOnlyList<ComputedFormFieldRow> FieldRows,
+    IReadOnlyList<string> Paragraphs,
+    string? CenteredHighlight);
+
+public sealed record ComputedAdditionalTable(
+    string Key,
+    string? Title,
+    IReadOnlyList<ReportColumnDefinition> Columns,
+    IReadOnlyList<ComputedRow> Rows,
+    IReadOnlyList<string>? GrandTotalCells);
+
 public sealed record ComputedReportModel(
     ReportDefinition Definition,
     DateTimeOffset GeneratedAtUtc,
     ComputedLetterHeader? LetterHeader,
+    ComputedMemoHeader? MemoHeader,
     IReadOnlyList<ComputedHeaderField> HeaderFields,
     IReadOnlyList<ComputedSectionBox> SectionBoxes,
+    IReadOnlyList<ComputedFormSection> FormSections,
     IReadOnlyList<string> BodyParagraphs,
     IReadOnlyList<ComputedGroup> Groups,
     IReadOnlyList<string>? GrandTotalCells,
     IReadOnlyList<ComputedSummaryCard> SummaryCards,
+    IReadOnlyList<ComputedAdditionalTable> AdditionalTables,
     IReadOnlyList<ComputedSectionBox> PostTableSectionBoxes,
     IReadOnlyList<string> PostTableParagraphs,
     ComputedChart? Chart,
     IReadOnlyList<ComputedSummaryItem> SummaryItems,
+    string? FooterLocationDate,
     int TotalRows);
 
 public static class ReportSummaryCalculator
@@ -72,20 +98,31 @@ public static class ReportSummaryCalculator
     /// <param name="items">Colección de filas en memoria.</param>
     /// <param name="parameters">Parámetros y metadatos del encabezado.</param>
     /// <param name="generatedAtUtc">Marca de tiempo UTC de emisión.</param>
+    /// <param name="additionalDatasets">Conjuntos de filas opcionales para tablas adicionales (multi-tabla).</param>
     /// <returns>Modelo listo para ser renderizado por cualquier adaptador PDF o HTML.</returns>
     public static ComputedReportModel Compute<TItem>(
         ReportDefinition definition,
         IReadOnlyList<TItem> items,
         IReadOnlyDictionary<string, string?>? parameters,
-        DateTimeOffset generatedAtUtc)
+        DateTimeOffset generatedAtUtc,
+        IReadOnlyDictionary<string, IEnumerable<object>>? additionalDatasets = null)
     {
         var safeParams = parameters is null
             ? new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, string?>(parameters, StringComparer.OrdinalIgnoreCase);
 
         var letterHeader = BuildLetterHeader(definition, safeParams);
-        var headerFields = BuildFields(definition.HeaderFields, safeParams, definition.CurrencySymbol, fallbackToAllParams: definition.SectionBoxes.Count == 0 && definition.LetterHeader is null);
+        var memoHeader = BuildMemoHeader(definition, safeParams);
+        var headerFields = BuildFields(
+            definition.HeaderFields,
+            safeParams,
+            definition.CurrencySymbol,
+            fallbackToAllParams: definition.SectionBoxes.Count == 0
+                && definition.LetterHeader is null
+                && definition.MemoHeader is null
+                && definition.FormSections.Count == 0);
         var sectionBoxes = BuildSectionBoxes(definition.SectionBoxes, safeParams, definition.CurrencySymbol);
+        var formSections = BuildFormSections(definition.FormSections, safeParams, definition.CurrencySymbol);
         var postSectionBoxes = BuildSectionBoxes(definition.PostTableSectionBoxes, safeParams, definition.CurrencySymbol);
         var bodyParagraphs = definition.BodyParagraphs
             .Select(p => SeacsaValueFormatter.Interpolate(p, safeParams))
@@ -93,6 +130,9 @@ public static class ReportSummaryCalculator
         var postParagraphs = definition.PostTableParagraphs
             .Select(p => SeacsaValueFormatter.Interpolate(p, safeParams))
             .ToArray();
+        var footerLocationDate = string.IsNullOrWhiteSpace(definition.FooterLocationDateTemplate)
+            ? null
+            : SeacsaValueFormatter.Interpolate(definition.FooterLocationDateTemplate, safeParams);
 
         var props = GetProperties(typeof(TItem));
         var columns = definition.Columns;
@@ -112,8 +152,9 @@ public static class ReportSummaryCalculator
         }
 
         var groups = BuildGroups(definition, rawRows);
-        var grandTotal = BuildTotalRow(definition, rawRows.Select(r => r.Values), "TOTAL GENERAL");
+        var grandTotal = BuildTotalRow(definition.Columns, definition.CurrencySymbol, rawRows.Select(r => r.Values), "TOTAL GENERAL");
         var summaryCards = BuildSummaryCards(definition, items, props);
+        var additionalTables = BuildAdditionalTables(definition, additionalDatasets);
         var chart = BuildChart(definition, items, props);
         var summaryItems = BuildSummaryItems(definition, safeParams);
 
@@ -121,17 +162,21 @@ public static class ReportSummaryCalculator
             Definition: definition,
             GeneratedAtUtc: generatedAtUtc,
             LetterHeader: letterHeader,
+            MemoHeader: memoHeader,
             HeaderFields: headerFields,
             SectionBoxes: sectionBoxes,
+            FormSections: formSections,
             BodyParagraphs: bodyParagraphs,
             Groups: groups,
             GrandTotalCells: grandTotal,
             SummaryCards: summaryCards,
+            AdditionalTables: additionalTables,
             PostTableSectionBoxes: postSectionBoxes,
             PostTableParagraphs: postParagraphs,
             Chart: chart,
             SummaryItems: summaryItems,
-            TotalRows: items.Count);
+            FooterLocationDate: footerLocationDate,
+            TotalRows: items.Count + additionalTables.Sum(t => t.Rows.Count));
     }
 
     /// <summary>
@@ -154,6 +199,109 @@ public static class ReportSummaryCalculator
             Attention: lh.AttentionTemplate is null ? null : SeacsaValueFormatter.Interpolate(lh.AttentionTemplate, parameters),
             Reference: lh.ReferenceTemplate is null ? null : SeacsaValueFormatter.Interpolate(lh.ReferenceTemplate, parameters),
             ShowDashedDivider: lh.ShowDashedDivider);
+    }
+
+    /// <summary>
+    /// Construye el encabezado de memorándum interno (De / Para / Fecha / Motivo).
+    /// </summary>
+    /// <param name="definition">Definición del reporte.</param>
+    /// <param name="parameters">Parámetros disponibles.</param>
+    /// <returns>Encabezado de memorándum o nulo si no aplica.</returns>
+    private static ComputedMemoHeader? BuildMemoHeader(
+        ReportDefinition definition,
+        IReadOnlyDictionary<string, string?> parameters)
+    {
+        if (definition.MemoHeader is not { } mh) return null;
+
+        return new ComputedMemoHeader(
+            From: SeacsaValueFormatter.Interpolate(mh.FromTemplate, parameters),
+            To: SeacsaValueFormatter.Interpolate(mh.ToTemplate, parameters),
+            Date: SeacsaValueFormatter.Interpolate(mh.DateTemplate, parameters),
+            Subject: SeacsaValueFormatter.Interpolate(mh.SubjectTemplate, parameters));
+    }
+
+    /// <summary>
+    /// Construye las secciones de formulario oficial (barras negras, checkboxes y cuadrículas de campos).
+    /// </summary>
+    /// <param name="sections">Secciones declaradas.</param>
+    /// <param name="parameters">Parámetros recibidos.</param>
+    /// <param name="currencySymbol">Símbolo monetario.</param>
+    /// <returns>Secciones de formulario calculadas.</returns>
+    private static IReadOnlyList<ComputedFormSection> BuildFormSections(
+        IReadOnlyList<ReportFormSectionDefinition> sections,
+        IReadOnlyDictionary<string, string?> parameters,
+        string currencySymbol)
+    {
+        if (sections.Count == 0) return [];
+
+        return sections.Select(sec =>
+        {
+            var checkRows = (sec.CheckboxRows ?? []).Select(cr =>
+            {
+                var opts = cr.Options.Select(o =>
+                {
+                    parameters.TryGetValue(o.Key, out var raw);
+                    var isChecked = string.Equals(raw?.Trim(), o.CheckedValue.Trim(), StringComparison.OrdinalIgnoreCase);
+                    return new ComputedCheckboxOption(o.Label, isChecked);
+                }).ToArray();
+                return new ComputedCheckboxRow(cr.Label, opts);
+            }).ToArray();
+
+            var fieldRows = (sec.FieldRows ?? []).Select(fr =>
+                new ComputedFormFieldRow(BuildFields(fr.Cells, parameters, currencySymbol, fallbackToAllParams: false)))
+                .ToArray();
+
+            var paragraphs = (sec.Paragraphs ?? [])
+                .Select(p => SeacsaValueFormatter.Interpolate(p, parameters))
+                .ToArray();
+
+            var highlight = string.IsNullOrWhiteSpace(sec.CenteredHighlightTemplate)
+                ? null
+                : SeacsaValueFormatter.Interpolate(sec.CenteredHighlightTemplate, parameters);
+
+            return new ComputedFormSection(sec.BannerTitle, checkRows, fieldRows, paragraphs, highlight);
+        }).ToArray();
+    }
+
+    /// <summary>
+    /// Construye las tablas adicionales declaradas en reportes multi-tabla (por ejemplo PP_Rpt_Reliquidacion).
+    /// </summary>
+    /// <param name="definition">Definición del reporte.</param>
+    /// <param name="additionalDatasets">Conjuntos de filas identificados por clave.</param>
+    /// <returns>Tablas adicionales formateadas con sus totales opcionales.</returns>
+    private static IReadOnlyList<ComputedAdditionalTable> BuildAdditionalTables(
+        ReportDefinition definition,
+        IReadOnlyDictionary<string, IEnumerable<object>>? additionalDatasets)
+    {
+        if (definition.AdditionalTables.Count == 0) return [];
+
+        var datasetLookup = additionalDatasets is null
+            ? new Dictionary<string, IEnumerable<object>>(StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, IEnumerable<object>>(additionalDatasets, StringComparer.OrdinalIgnoreCase);
+
+        var result = new List<ComputedAdditionalTable>(definition.AdditionalTables.Count);
+        foreach (var tbl in definition.AdditionalTables)
+        {
+            var rawRows = new List<object?[]>();
+            if (datasetLookup.TryGetValue(tbl.Key, out var items) && items is not null)
+            {
+                foreach (var item in items)
+                {
+                    if (item is null) continue;
+                    var props = GetProperties(item.GetType());
+                    var values = new object?[tbl.Columns.Count];
+                    for (var c = 0; c < tbl.Columns.Count; c++)
+                        values[c] = ReadValue(item, tbl.Columns[c].Field, props);
+                    rawRows.Add(values);
+                }
+            }
+
+            var formattedRows = rawRows.Select(vals => FormatRow(tbl.Columns, vals)).ToArray();
+            var grandTotal = BuildTotalRow(tbl.Columns, definition.CurrencySymbol, rawRows, "TOTAL");
+            result.Add(new ComputedAdditionalTable(tbl.Key, tbl.Title, tbl.Columns, formattedRows, grandTotal));
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -292,18 +440,18 @@ public static class ReportSummaryCalculator
 
         if (string.IsNullOrWhiteSpace(definition.GroupByField))
         {
-            var rows = rawRows.Select(r => FormatRow(definition, r.Values)).ToArray();
+            var rows = rawRows.Select(r => FormatRow(definition.Columns, r.Values)).ToArray();
             return [new ComputedGroup(string.Empty, string.Empty, rows, null)];
         }
 
         var grouped = new List<ComputedGroup>();
         foreach (var bucket in rawRows.GroupBy(r => r.GroupRaw?.ToString()?.Trim() ?? "SIN CLASIFICAR"))
         {
-            var formattedRows = bucket.Select(r => FormatRow(definition, r.Values)).ToArray();
+            var formattedRows = bucket.Select(r => FormatRow(definition.Columns, r.Values)).ToArray();
             var prefix = string.IsNullOrWhiteSpace(definition.GroupLabelPrefix)
                 ? AutoSchemaBuilder.ToHumanLabel(definition.GroupByField)
                 : definition.GroupLabelPrefix;
-            var subtotal = BuildTotalRow(definition, bucket.Select(r => r.Values), $"Subtotal {bucket.Key}");
+            var subtotal = BuildTotalRow(definition.Columns, definition.CurrencySymbol, bucket.Select(r => r.Values), $"Subtotal {bucket.Key}");
             grouped.Add(new ComputedGroup(bucket.Key, $"{prefix}: {bucket.Key} ({formattedRows.Length} reg.)", formattedRows, subtotal));
         }
 
@@ -313,15 +461,15 @@ public static class ReportSummaryCalculator
     /// <summary>
     /// Formatea cada celda de una fila según la definición de columna.
     /// </summary>
-    /// <param name="definition">Definición del reporte.</param>
+    /// <param name="columns">Columnas configuradas.</param>
     /// <param name="values">Valores crudos de la fila.</param>
     /// <returns>Fila con cadenas formateadas.</returns>
-    private static ComputedRow FormatRow(ReportDefinition definition, object?[] values)
+    private static ComputedRow FormatRow(IReadOnlyList<ReportColumnDefinition> columns, object?[] values)
     {
-        var cells = new string[definition.Columns.Count];
-        for (var c = 0; c < definition.Columns.Count; c++)
+        var cells = new string[columns.Count];
+        for (var c = 0; c < columns.Count; c++)
         {
-            var col = definition.Columns[c];
+            var col = columns[c];
             cells[c] = SeacsaValueFormatter.Format(values[c], col.Format);
         }
         return new ComputedRow(cells);
@@ -330,16 +478,17 @@ public static class ReportSummaryCalculator
     /// <summary>
     /// Calcula una fila de subtotal o total general si al menos una columna tiene agregación configurada.
     /// </summary>
-    /// <param name="definition">Definición del reporte.</param>
+    /// <param name="cols">Columnas de la tabla.</param>
+    /// <param name="currencySymbol">Símbolo monetario.</param>
     /// <param name="rowValues">Conjunto de filas a agregar.</param>
     /// <param name="label">Etiqueta de la primera columna.</param>
     /// <returns>Celdas del total o nulo si ninguna columna se totaliza.</returns>
     private static IReadOnlyList<string>? BuildTotalRow(
-        ReportDefinition definition,
+        IReadOnlyList<ReportColumnDefinition> cols,
+        string currencySymbol,
         IEnumerable<object?[]> rowValues,
         string label)
     {
-        var cols = definition.Columns;
         if (cols.Count == 0 || cols.All(c => c.Aggregate == ReportAggregate.None)) return null;
 
         var sums = new decimal[cols.Count];
@@ -361,7 +510,7 @@ public static class ReportSummaryCalculator
         {
             cells[c] = cols[c].Aggregate switch
             {
-                ReportAggregate.Sum => SeacsaValueFormatter.Format(sums[c], cols[c].Format, definition.CurrencySymbol),
+                ReportAggregate.Sum => SeacsaValueFormatter.Format(sums[c], cols[c].Format, currencySymbol),
                 ReportAggregate.Count => SeacsaValueFormatter.Format(counts[c], ReportFieldFormat.Integer),
                 _ => string.Empty,
             };

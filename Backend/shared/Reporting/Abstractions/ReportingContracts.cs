@@ -103,6 +103,7 @@ public interface IPdfReportGenerator
     /// <param name="correlationId">Identificador de correlación HTTP para trazabilidad en logs y PDF.</param>
     /// <param name="allowAsyncQueue">Indica si reportes superiores al límite síncrono se encolan en segundo plano.</param>
     /// <param name="cancellationToken">Señal de cancelación.</param>
+    /// <param name="additionalDatasets">Conjuntos de filas opcionales para tablas adicionales (multi-tabla) identificados por su clave.</param>
     /// <returns>Resultado con el documento generado, acuse de cola asíncrona o error controlado.</returns>
     Task<Result<ReportOutput>> GenerateAsync<TItem>(
         ReportDefinition definition,
@@ -112,7 +113,8 @@ public interface IPdfReportGenerator
         ReportEngineKind? engineOverride = null,
         string? correlationId = null,
         bool allowAsyncQueue = true,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        IReadOnlyDictionary<string, IEnumerable<object>>? additionalDatasets = null);
 
     /// <summary>
     /// Genera un reporte infiriendo automáticamente su esquema en memoria desde las propiedades del DTO

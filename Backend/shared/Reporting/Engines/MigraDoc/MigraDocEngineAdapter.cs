@@ -11,6 +11,8 @@ namespace SIR.Reporting.Engines.MigraDoc;
 
 public sealed class MigraDocEngineAdapter(CorporateAssetCache assetCache, ReportingOptions options) : IPdfEngineAdapter
 {
+    private const string DataTableTag = "SIR_DATA_TABLE";
+
     public ReportEngineKind EngineKind => ReportEngineKind.MigraDoc;
 
     /// <summary>
@@ -50,16 +52,31 @@ public sealed class MigraDocEngineAdapter(CorporateAssetCache assetCache, Report
 
         // 2. Bloques del cuerpo en orden componible
         BuildLetterHeader(section, model);
-        BuildHeaderFields(section, model);
-        BuildSectionBoxes(section, model.SectionBoxes, def);
-        BuildParagraphs(section, model.BodyParagraphs, def.Theme);
+        BuildMemoHeader(section, model);
+        if (def.Theme == ReportTheme.ProtectaMemo)
+        {
+            BuildParagraphs(section, model.BodyParagraphs, def.Theme);
+            BuildHeaderFields(section, model);
+            BuildSectionBoxes(section, model.SectionBoxes, def);
+            BuildFormSections(section, model);
+        }
+        else
+        {
+            BuildHeaderFields(section, model);
+            BuildSectionBoxes(section, model.SectionBoxes, def);
+            BuildFormSections(section, model);
+            BuildParagraphs(section, model.BodyParagraphs, def.Theme);
+        }
         BuildSummaryCards(section, model);
         BuildDataTable(section, model);
+        BuildAdditionalTables(section, model);
         BuildSectionBoxes(section, model.PostTableSectionBoxes, def);
         BuildParagraphs(section, model.PostTableParagraphs, def.Theme);
         BuildSummaryItems(section, model);
         BuildFootnotes(section, model);
         BuildSignature(section, model);
+        BuildSignatureGrid(section, model);
+        BuildFooterLocationDate(section, model);
 
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -68,6 +85,7 @@ public sealed class MigraDocEngineAdapter(CorporateAssetCache assetCache, Report
             Document = doc,
         };
         renderer.RenderDocument();
+        CloseSplitTableBottomBorders(renderer);
 
         var pdfDoc = renderer.PdfDocument;
         if (model.Chart is not null)
@@ -80,7 +98,7 @@ public sealed class MigraDocEngineAdapter(CorporateAssetCache assetCache, Report
         }
 
         if (!string.IsNullOrWhiteSpace(def.Watermark))
-            ApplyWatermark(pdfDoc, def.Watermark, fontFamily);
+            ApplyWatermark(pdfDoc, def.Watermark, def.WatermarkLayer, fontFamily);
 
         using var ms = new MemoryStream(64 * 1024);
         pdfDoc.Save(ms, false);
@@ -137,7 +155,7 @@ public sealed class MigraDocEngineAdapter(CorporateAssetCache assetCache, Report
             case ReportTheme.ProtectaFormal:
                 ps.LeftMargin = Unit.FromCentimeter(1.5);
                 ps.RightMargin = Unit.FromCentimeter(1.5);
-                ps.TopMargin = Unit.FromCentimeter(3.1);
+                ps.TopMargin = Unit.FromCentimeter(ResolveLogoPosition(def) == ReportLogoPosition.None ? 2.2 : 3.2);
                 ps.BottomMargin = Unit.FromCentimeter(1.6);
                 ps.HeaderDistance = Unit.FromCentimeter(0.8);
                 ps.FooterDistance = Unit.FromCentimeter(0.7);
@@ -146,7 +164,7 @@ public sealed class MigraDocEngineAdapter(CorporateAssetCache assetCache, Report
             case ReportTheme.ProtectaLetter:
                 ps.LeftMargin = Unit.FromCentimeter(2.0);
                 ps.RightMargin = Unit.FromCentimeter(1.8);
-                ps.TopMargin = Unit.FromCentimeter(2.4);
+                ps.TopMargin = Unit.FromCentimeter(ResolveLogoPosition(def) == ReportLogoPosition.None ? 2.0 : 2.5);
                 ps.BottomMargin = Unit.FromCentimeter(1.8);
                 ps.HeaderDistance = Unit.FromCentimeter(0.8);
                 ps.FooterDistance = Unit.FromCentimeter(0.7);
@@ -160,7 +178,67 @@ public sealed class MigraDocEngineAdapter(CorporateAssetCache assetCache, Report
                 ps.HeaderDistance = Unit.FromCentimeter(0.8);
                 ps.FooterDistance = Unit.FromCentimeter(0.6);
                 break;
+
+            case ReportTheme.ProtectaMemo:
+                ps.LeftMargin = Unit.FromCentimeter(2.0);
+                ps.RightMargin = Unit.FromCentimeter(2.0);
+                ps.TopMargin = Unit.FromCentimeter(ResolveLogoPosition(def) == ReportLogoPosition.None ? 2.4 : 3.1);
+                ps.BottomMargin = Unit.FromCentimeter(2.0);
+                ps.HeaderDistance = Unit.FromCentimeter(0.9);
+                ps.FooterDistance = Unit.FromCentimeter(0.7);
+                break;
+
+            case ReportTheme.ProtectaForm:
+                ps.LeftMargin = Unit.FromCentimeter(1.8);
+                ps.RightMargin = Unit.FromCentimeter(1.8);
+                ps.TopMargin = Unit.FromCentimeter(ResolveLogoPosition(def) == ReportLogoPosition.None ? 2.4 : 3.2);
+                ps.BottomMargin = Unit.FromCentimeter(1.6);
+                ps.HeaderDistance = Unit.FromCentimeter(0.8);
+                ps.FooterDistance = Unit.FromCentimeter(0.7);
+                break;
         }
+    }
+
+    /// <summary>
+    /// Resuelve la posición efectiva del logo combinando LogoPosition y el valor por defecto del tema.
+    /// </summary>
+    /// <param name="def">Definición del reporte.</param>
+    /// <returns>Posición efectiva (Left, Right o None).</returns>
+    private static ReportLogoPosition ResolveLogoPosition(ReportDefinition def)
+    {
+        if (def.LogoPosition != ReportLogoPosition.Auto)
+            return def.LogoPosition;
+
+        return def.Theme switch
+        {
+            ReportTheme.ProtectaFormal => ReportLogoPosition.Left,
+            ReportTheme.ProtectaLetter => ReportLogoPosition.Right,
+            _ => ReportLogoPosition.None,
+        };
+    }
+
+    /// <summary>
+    /// Inserta el logo corporativo en la cabecera según la posición resuelta (Left, Right o None).
+    /// </summary>
+    /// <param name="header">Cabecera MigraDoc.</param>
+    /// <param name="def">Definición del reporte.</param>
+    private void AppendLogoIfConfigured(HeaderFooter header, ReportDefinition def)
+    {
+        var pos = ResolveLogoPosition(def);
+        if (pos == ReportLogoPosition.None) return;
+
+        var logoName = string.IsNullOrWhiteSpace(def.HeaderImageAsset)
+            ? "Logo-Protecta-Security.png"
+            : def.HeaderImageAsset;
+        var logoBytes = assetCache.GetImageBytes(logoName);
+        if (logoBytes is not { Length: > 0 }) return;
+
+        var imgP = header.AddParagraph();
+        imgP.Format.Alignment = pos == ReportLogoPosition.Right ? ParagraphAlignment.Right : ParagraphAlignment.Left;
+        imgP.Format.SpaceAfter = Unit.FromPoint(6);
+        var img = imgP.AddImage($"base64:{Convert.ToBase64String(logoBytes)}");
+        img.LockAspectRatio = true;
+        img.Width = Unit.FromCentimeter(5.2);
     }
 
     /// <summary>
@@ -225,41 +303,28 @@ public sealed class MigraDocEngineAdapter(CorporateAssetCache assetCache, Report
 
             case ReportTheme.ProtectaFormal:
             {
-                var logoName = string.IsNullOrWhiteSpace(def.HeaderImageAsset)
-                    ? "Logo-Protecta-Security.png"
-                    : def.HeaderImageAsset;
-                var logoBytes = assetCache.GetImageBytes(logoName);
-                if (logoBytes is { Length: > 0 })
-                {
-                    var imgP = header.AddParagraph();
-                    imgP.Format.SpaceAfter = Unit.FromPoint(6);
-                    var img = imgP.AddImage($"base64:{Convert.ToBase64String(logoBytes)}");
-                    img.LockAspectRatio = true;
-                    img.Width = Unit.FromCentimeter(5.2);
-                }
+                AppendLogoIfConfigured(header, def);
 
                 var titleP = header.AddParagraph(def.Title.ToUpperInvariant());
                 titleP.Format.Alignment = ParagraphAlignment.Center;
                 titleP.Format.Font.Bold = true;
-                titleP.Format.Font.Size = 13;
-                titleP.Format.SpaceAfter = Unit.FromPoint(4);
+                titleP.Format.Font.Size = 12;
+                titleP.Format.SpaceAfter = Unit.FromPoint(3);
+
+                if (!string.IsNullOrWhiteSpace(def.Subtitle))
+                {
+                    var subP = header.AddParagraph(def.Subtitle.ToUpperInvariant());
+                    subP.Format.Alignment = ParagraphAlignment.Center;
+                    subP.Format.Font.Bold = true;
+                    subP.Format.Font.Size = 10;
+                    subP.Format.SpaceAfter = Unit.FromPoint(3);
+                }
                 break;
             }
 
             case ReportTheme.ProtectaLetter:
             {
-                var logoName = string.IsNullOrWhiteSpace(def.HeaderImageAsset)
-                    ? "Logo-Protecta-Security.png"
-                    : def.HeaderImageAsset;
-                var logoBytes = assetCache.GetImageBytes(logoName);
-                if (logoBytes is { Length: > 0 })
-                {
-                    var imgP = header.AddParagraph();
-                    imgP.Format.Alignment = ParagraphAlignment.Right;
-                    var img = imgP.AddImage($"base64:{Convert.ToBase64String(logoBytes)}");
-                    img.LockAspectRatio = true;
-                    img.Width = Unit.FromCentimeter(5.2);
-                }
+                AppendLogoIfConfigured(header, def);
                 break;
             }
 
@@ -270,6 +335,40 @@ public sealed class MigraDocEngineAdapter(CorporateAssetCache assetCache, Report
                 titleP.Format.Font.Bold = true;
                 titleP.Format.Font.Size = 9.5;
                 titleP.Format.SpaceAfter = Unit.FromPoint(4);
+                break;
+            }
+
+            case ReportTheme.ProtectaMemo:
+            {
+                AppendLogoIfConfigured(header, def);
+
+                var titleP = header.AddParagraph(def.Title.ToUpperInvariant());
+                titleP.Format.Alignment = ParagraphAlignment.Center;
+                titleP.Format.Font.Bold = true;
+                titleP.Format.Font.Underline = Underline.Single;
+                titleP.Format.Font.Size = 10.5;
+                titleP.Format.SpaceBefore = Unit.FromPoint(8);
+                titleP.Format.SpaceAfter = Unit.FromPoint(6);
+                break;
+            }
+
+            case ReportTheme.ProtectaForm:
+            {
+                AppendLogoIfConfigured(header, def);
+
+                var titleTbl = header.AddTable();
+                var titleWidth = Math.Min(widthCm * 0.56, 9.5);
+                titleTbl.Rows.LeftIndent = Unit.FromCentimeter((widthCm - titleWidth) / 2.0);
+                titleTbl.AddColumn(Unit.FromCentimeter(titleWidth));
+                var tr = titleTbl.AddRow();
+                tr.Borders.Bottom.Width = 1.2;
+                tr.Borders.Bottom.Color = Colors.Black;
+                tr.BottomPadding = Unit.FromPoint(2);
+                var titleP = tr.Cells[0].AddParagraph(def.Title);
+                titleP.Format.Alignment = ParagraphAlignment.Center;
+                titleP.Format.Font.Name = CorporateFontResolver.SansFamily;
+                titleP.Format.Font.Bold = true;
+                titleP.Format.Font.Size = 13;
                 break;
             }
         }
@@ -685,6 +784,329 @@ public sealed class MigraDocEngineAdapter(CorporateAssetCache assetCache, Report
     }
 
     /// <summary>
+    /// Dibuja el encabezado de memorándum interno (De / Para / Fecha / Motivo + línea divisoria horizontal).
+    /// </summary>
+    /// <param name="section">Sección del documento.</param>
+    /// <param name="model">Modelo calculado.</param>
+    private static void BuildMemoHeader(Section section, ComputedReportModel model)
+    {
+        if (model.MemoHeader is not { } mh) return;
+
+        var widthCm = GetUsableWidthCm(model.Definition);
+        var tbl = section.AddTable();
+        tbl.AddColumn(Unit.FromCentimeter(2.4));
+        tbl.AddColumn(Unit.FromCentimeter(0.8));
+        tbl.AddColumn(Unit.FromCentimeter(widthCm - 3.2));
+
+        (string Label, string Value)[] entries =
+        [
+            ("De", mh.From),
+            ("Para", mh.To),
+            ("Fecha", mh.Date),
+            ("Motivo", mh.Subject),
+        ];
+
+        foreach (var (label, val) in entries)
+        {
+            if (string.IsNullOrWhiteSpace(val)) continue;
+            var r = tbl.AddRow();
+            r.TopPadding = Unit.FromPoint(3);
+            r.BottomPadding = Unit.FromPoint(3);
+            var lp = r.Cells[0].AddParagraph(label);
+            lp.Format.Font.Size = 9.5;
+            var cp = r.Cells[1].AddParagraph(":");
+            cp.Format.Font.Size = 9.5;
+            var vp = r.Cells[2].AddParagraph(val);
+            vp.Format.Font.Size = 9.5;
+        }
+
+        var rule = section.AddParagraph();
+        rule.Format.SpaceBefore = Unit.FromPoint(4);
+        rule.Format.SpaceAfter = Unit.FromPoint(10);
+        rule.Format.Borders.Bottom.Width = 1.0;
+        rule.Format.Borders.Bottom.Color = Colors.Black;
+    }
+
+    /// <summary>
+    /// Dibuja las secciones de formulario oficial (barras negras con texto blanco, filas de checkboxes [x]/[ ],
+    /// cuadrículas de campos y bloques narrativos enmarcados como Certificado de Supervivencia).
+    /// </summary>
+    /// <param name="section">Sección del documento.</param>
+    /// <param name="model">Modelo calculado.</param>
+    private static void BuildFormSections(Section section, ComputedReportModel model)
+    {
+        if (model.FormSections.Count == 0) return;
+
+        var widthCm = GetUsableWidthCm(model.Definition);
+
+        foreach (var fs in model.FormSections)
+        {
+            // 1. Barra negra superior con texto blanco en negrita (Sans)
+            var bannerTbl = section.AddTable();
+            bannerTbl.LeftPadding = Unit.FromPoint(5);
+            bannerTbl.AddColumn(Unit.FromCentimeter(widthCm));
+            var bannerRow = bannerTbl.AddRow();
+            bannerRow.Shading.Color = Colors.Black;
+            bannerRow.TopPadding = Unit.FromPoint(2.5);
+            bannerRow.BottomPadding = Unit.FromPoint(2.5);
+            var bp = bannerRow.Cells[0].AddParagraph(fs.BannerTitle);
+            bp.Format.Font.Name = CorporateFontResolver.SansFamily;
+            bp.Format.Font.Bold = true;
+            bp.Format.Font.Size = 9;
+            bp.Format.Font.Color = Colors.White;
+
+            // 2. Filas de checkboxes dentro de caja con marco negro
+            if (fs.CheckboxRows.Count > 0)
+            {
+                var maxOpts = fs.CheckboxRows.Max(r => r.Options.Count);
+                var labelW = Math.Min(3.8, widthCm * 0.24);
+                var remW = widthCm - labelW;
+                var boxW = 0.7;
+                var optLabelW = Math.Max(1.8, (remW / Math.Max(1, maxOpts)) - boxW);
+
+                var cbTbl = section.AddTable();
+                cbTbl.Borders.Width = 0;
+                cbTbl.Borders.Color = Colors.Black;
+                cbTbl.AddColumn(Unit.FromCentimeter(labelW));
+                for (var i = 0; i < maxOpts; i++)
+                {
+                    cbTbl.AddColumn(Unit.FromCentimeter(boxW));
+                    cbTbl.AddColumn(Unit.FromCentimeter(optLabelW));
+                }
+
+                for (var rIdx = 0; rIdx < fs.CheckboxRows.Count; rIdx++)
+                {
+                    var cr = fs.CheckboxRows[rIdx];
+                    var row = cbTbl.AddRow();
+                    row.VerticalAlignment = VerticalAlignment.Center;
+                    row.TopPadding = Unit.FromPoint(4);
+                    row.BottomPadding = Unit.FromPoint(4);
+                    if (rIdx > 0) row.Borders.Top.Width = 0.5;
+                    var lp = row.Cells[0].AddParagraph(cr.Label);
+                    lp.Format.LeftIndent = Unit.FromPoint(6);
+                    lp.Format.Font.Size = 8.5;
+
+                    for (var oIdx = 0; oIdx < cr.Options.Count; oIdx++)
+                    {
+                        var opt = cr.Options[oIdx];
+                        var boxCell = row.Cells[1 + (oIdx * 2)];
+                        boxCell.Borders.Width = 0.75;
+                        boxCell.Borders.Color = Colors.Black;
+                        var xp = boxCell.AddParagraph(opt.IsChecked ? "x" : string.Empty);
+                        xp.Format.Alignment = ParagraphAlignment.Center;
+                        xp.Format.Font.Bold = true;
+                        xp.Format.Font.Size = 8.5;
+
+                        var textCell = row.Cells[2 + (oIdx * 2)];
+                        var op = textCell.AddParagraph(opt.Label);
+                        op.Format.LeftIndent = Unit.FromPoint(6);
+                        op.Format.Font.Size = 8.5;
+                    }
+                }
+
+                // Marco perimetral exterior del bloque de checkboxes
+                var lastRow = cbTbl.Rows.Count - 1;
+                var lastCol = cbTbl.Columns.Count - 1;
+                for (var rIdx = 0; rIdx <= lastRow; rIdx++)
+                {
+                    cbTbl.Rows[rIdx].Cells[0].Borders.Left.Width = 0.75;
+                    cbTbl.Rows[rIdx].Cells[lastCol].Borders.Right.Width = 0.75;
+                    if (rIdx == lastRow) cbTbl.Rows[rIdx].Borders.Bottom.Width = 0.75;
+                }
+            }
+
+            // 3. Cuadrículas de campos de formulario (etiqueta + valor por cada fila)
+            if (fs.FieldRows.Count > 0)
+            {
+                var spGap = section.AddParagraph();
+                spGap.Format.SpaceAfter = Unit.FromPoint(3);
+
+                foreach (var fr in fs.FieldRows)
+                {
+                    if (fr.Cells.Count == 0) continue;
+                    var fTbl = section.AddTable();
+                    fTbl.Borders.Width = 0.75;
+                    fTbl.Borders.Color = Colors.Black;
+                    fTbl.LeftPadding = Unit.FromPoint(5);
+                    fTbl.RightPadding = Unit.FromPoint(5);
+
+                    // Distribuir ancho: si hay 3 celdas, primera más ancha (55/25/20); si hay 2, 55/45; sino uniforme
+                    var weights = fr.Cells.Count switch
+                    {
+                        3 => new[] { 0.55, 0.25, 0.20 },
+                        2 => new[] { 0.55, 0.45 },
+                        _ => Enumerable.Repeat(1.0 / fr.Cells.Count, fr.Cells.Count).ToArray(),
+                    };
+                    foreach (var w in weights)
+                        fTbl.AddColumn(Unit.FromCentimeter(widthCm * w));
+
+                    var lblRow = fTbl.AddRow();
+                    lblRow.TopPadding = Unit.FromPoint(2);
+                    lblRow.BottomPadding = Unit.FromPoint(2);
+                    var valRow = fTbl.AddRow();
+                    valRow.TopPadding = Unit.FromPoint(3);
+                    valRow.BottomPadding = Unit.FromPoint(3);
+
+                    for (var c = 0; c < fr.Cells.Count; c++)
+                    {
+                        var lp = lblRow.Cells[c].AddParagraph(fr.Cells[c].Label);
+                        lp.Format.Font.Size = 8.2;
+                        lp.Format.Alignment = c == 0 ? ParagraphAlignment.Left : ParagraphAlignment.Center;
+
+                        var vp = valRow.Cells[c].AddParagraph(fr.Cells[c].FormattedValue);
+                        vp.Format.Font.Size = 8.5;
+                        vp.Format.Alignment = ParagraphAlignment.Center;
+                    }
+                }
+            }
+
+            // 4. Párrafos narrativos y texto destacado enmarcados dentro de recuadro perimetral
+            if (fs.Paragraphs.Count > 0 || !string.IsNullOrWhiteSpace(fs.CenteredHighlight))
+            {
+                var boxTbl = section.AddTable();
+                boxTbl.Borders.Width = 0.75;
+                boxTbl.Borders.Color = Colors.Black;
+                boxTbl.LeftPadding = Unit.FromPoint(6);
+                boxTbl.RightPadding = Unit.FromPoint(6);
+                boxTbl.AddColumn(Unit.FromCentimeter(widthCm));
+                var row = boxTbl.AddRow();
+                row.TopPadding = Unit.FromPoint(5);
+                row.BottomPadding = Unit.FromPoint(6);
+
+                for (var pIdx = 0; pIdx < fs.Paragraphs.Count; pIdx++)
+                {
+                    var p = row.Cells[0].AddParagraph(fs.Paragraphs[pIdx]);
+                    p.Format.Font.Size = 8.5;
+                    p.Format.Alignment = ParagraphAlignment.Justify;
+                    p.Format.SpaceAfter = Unit.FromPoint(6);
+
+                    if (pIdx == 1 && !string.IsNullOrWhiteSpace(fs.CenteredHighlight))
+                    {
+                        var hp = row.Cells[0].AddParagraph(fs.CenteredHighlight);
+                        hp.Format.Font.Size = 8.5;
+                        hp.Format.Alignment = ParagraphAlignment.Center;
+                        hp.Format.SpaceBefore = Unit.FromPoint(4);
+                        hp.Format.SpaceAfter = Unit.FromPoint(8);
+                    }
+                }
+
+                if (fs.Paragraphs.Count <= 1 && !string.IsNullOrWhiteSpace(fs.CenteredHighlight))
+                {
+                    var hp = row.Cells[0].AddParagraph(fs.CenteredHighlight);
+                    hp.Format.Font.Size = 8.5;
+                    hp.Format.Alignment = ParagraphAlignment.Center;
+                    hp.Format.SpaceBefore = Unit.FromPoint(4);
+                    hp.Format.SpaceAfter = Unit.FromPoint(4);
+                }
+            }
+
+            var spAfter = section.AddParagraph();
+            spAfter.Format.SpaceAfter = Unit.FromPoint(6);
+        }
+    }
+
+    /// <summary>
+    /// Dibuja tablas adicionales (multi-tabla en la misma hoja, por ejemplo PP_Rpt_Reliquidacion).
+    /// </summary>
+    /// <param name="section">Sección del documento.</param>
+    /// <param name="model">Modelo calculado.</param>
+    private static void BuildAdditionalTables(Section section, ComputedReportModel model)
+    {
+        if (model.AdditionalTables.Count == 0) return;
+
+        var def = model.Definition;
+        var widthCm = GetUsableWidthCm(def);
+
+        foreach (var addTbl in model.AdditionalTables)
+        {
+            if (addTbl.Columns.Count == 0) continue;
+
+            if (!string.IsNullOrWhiteSpace(addTbl.Title))
+            {
+                var tt = section.AddParagraph(addTbl.Title);
+                tt.Format.Font.Bold = true;
+                tt.Format.Font.Italic = def.Theme == ReportTheme.SeacsaClassic;
+                tt.Format.Font.Underline = def.Theme == ReportTheme.SeacsaClassic ? Underline.Single : Underline.None;
+                tt.Format.Font.Size = 9.5;
+                tt.Format.SpaceBefore = Unit.FromPoint(6);
+                tt.Format.SpaceAfter = Unit.FromPoint(4);
+                tt.Format.KeepWithNext = true;
+            }
+
+            var cols = addTbl.Columns;
+            var totalWeight = cols.Sum(c => c.WidthWeight > 0 ? c.WidthWeight : 1.0);
+            var fontSize = cols.Count > 10 ? 6.8 : cols.Count > 7 ? 7.4 : 8.0;
+
+            var table = section.AddTable();
+            table.Tag = DataTableTag;
+            table.Borders.Width = 0.5;
+            table.Borders.Color = Colors.Black;
+            table.Borders.Top.Width = 1.0;
+            table.Borders.Bottom.Width = 1.0;
+            table.Borders.Left.Width = 1.0;
+            table.Borders.Right.Width = 1.0;
+            table.LeftPadding = Unit.FromPoint(2.5);
+            table.RightPadding = Unit.FromPoint(2.5);
+            table.TopPadding = Unit.FromPoint(2.0);
+            table.BottomPadding = Unit.FromPoint(2.0);
+
+            var colWidthsCm = new double[cols.Count];
+            for (var c = 0; c < cols.Count; c++)
+            {
+                colWidthsCm[c] = (cols[c].WidthWeight > 0 ? cols[c].WidthWeight : 1.0) / totalWeight * widthCm;
+                table.AddColumn(Unit.FromCentimeter(colWidthsCm[c]));
+            }
+
+            var hdrRow = table.AddRow();
+            hdrRow.HeadingFormat = true;
+            hdrRow.Format.Font.Bold = true;
+            hdrRow.Format.Font.Size = fontSize;
+            hdrRow.VerticalAlignment = VerticalAlignment.Center;
+            hdrRow.Borders.Bottom.Width = 1.0;
+            for (var c = 0; c < cols.Count; c++)
+            {
+                var p = hdrRow.Cells[c].AddParagraph(BreakOverflowingTokens(cols[c].Label, colWidthsCm[c], fontSize));
+                p.Format.Alignment = ParagraphAlignment.Center;
+            }
+
+            foreach (var dataRow in addTbl.Rows)
+            {
+                var tr = table.AddRow();
+                tr.VerticalAlignment = VerticalAlignment.Center;
+                if (def.Theme == ReportTheme.SeacsaClassic)
+                {
+                    tr.Borders.Top.Width = 0.0;
+                    tr.Borders.Bottom.Width = 0.0;
+                }
+
+                for (var c = 0; c < cols.Count; c++)
+                {
+                    var p = tr.Cells[c].AddParagraph(BreakOverflowingTokens(dataRow.Cells[c], colWidthsCm[c], fontSize));
+                    p.Format.Font.Size = fontSize;
+                    p.Format.Alignment = MapAlignment(cols[c].Alignment);
+                }
+            }
+
+            if (addTbl.Rows.Count == 0)
+            {
+                var emptyRow = table.AddRow();
+                emptyRow.Cells[0].MergeRight = cols.Count - 1;
+                var ep = emptyRow.Cells[0].AddParagraph("Sin registros.");
+                ep.Format.Alignment = ParagraphAlignment.Center;
+                ep.Format.Font.Italic = true;
+            }
+
+            if (addTbl.GrandTotalCells is not null)
+                AppendTotalRow(table, cols, addTbl.GrandTotalCells, fontSize + 0.2, isGrandTotal: true);
+            else if (table.Rows.Count > 0)
+                table.Rows[table.Rows.Count - 1].Borders.Bottom.Width = 1.0;
+
+            var sp = section.AddParagraph();
+            sp.Format.SpaceAfter = Unit.FromPoint(6);
+        }
+    }
+
+    /// <summary>
     /// Dibuja la tabla de datos con estética fiel en blanco y negro (bordes negros, encabezado repetido,
     /// doble fila de encabezado /2../16 para SBS, grupos, subtotales y totales).
     /// </summary>
@@ -715,6 +1137,7 @@ public sealed class MigraDocEngineAdapter(CorporateAssetCache assetCache, Report
             : cols.Count > 11 ? 6.5 : cols.Count > 8 ? 7.2 : 8.0;
 
         var table = section.AddTable();
+        table.Tag = DataTableTag;
         if (def.CenterTable && ratio < 0.99)
             table.Rows.LeftIndent = Unit.FromCentimeter((fullWidthCm - widthCm) / 2.0);
 
@@ -729,10 +1152,11 @@ public sealed class MigraDocEngineAdapter(CorporateAssetCache assetCache, Report
         table.TopPadding = Unit.FromPoint(2.0);
         table.BottomPadding = Unit.FromPoint(2.0);
 
-        foreach (var col in cols)
+        var colWidthsCm = new double[cols.Count];
+        for (var c = 0; c < cols.Count; c++)
         {
-            var w = (col.WidthWeight > 0 ? col.WidthWeight : 1.0) / totalWeight * widthCm;
-            table.AddColumn(Unit.FromCentimeter(w));
+            colWidthsCm[c] = (cols[c].WidthWeight > 0 ? cols[c].WidthWeight : 1.0) / totalWeight * widthCm;
+            table.AddColumn(Unit.FromCentimeter(colWidthsCm[c]));
         }
 
         var hasSubHeaders = cols.Any(c => !string.IsNullOrWhiteSpace(c.SubHeader));
@@ -747,7 +1171,7 @@ public sealed class MigraDocEngineAdapter(CorporateAssetCache assetCache, Report
 
         for (var c = 0; c < cols.Count; c++)
         {
-            var p = hdrRow.Cells[c].AddParagraph(cols[c].Label);
+            var p = hdrRow.Cells[c].AddParagraph(BreakOverflowingTokens(cols[c].Label, colWidthsCm[c], fontSize));
             p.Format.Alignment = ParagraphAlignment.Center;
         }
 
@@ -792,7 +1216,7 @@ public sealed class MigraDocEngineAdapter(CorporateAssetCache assetCache, Report
 
                 for (var c = 0; c < cols.Count; c++)
                 {
-                    var p = tr.Cells[c].AddParagraph(dataRow.Cells[c]);
+                    var p = tr.Cells[c].AddParagraph(BreakOverflowingTokens(dataRow.Cells[c], colWidthsCm[c], fontSize));
                     p.Format.Font.Size = fontSize;
                     p.Format.Alignment = MapAlignment(cols[c].Alignment);
                 }
@@ -840,11 +1264,71 @@ public sealed class MigraDocEngineAdapter(CorporateAssetCache assetCache, Report
         row.Borders.Bottom.Width = isGrandTotal ? 1.2 : 0.6;
         row.Format.Font.Bold = true;
         row.Format.Font.Size = fontSize;
-        for (var c = 0; c < cols.Count; c++)
+        row.VerticalAlignment = VerticalAlignment.Center;
+
+        // Combinar la celda 0 con las columnas vacías contiguas antes de la primera columna totalizada
+        // para que etiquetas como "TOTAL GENERAL" o "Subtotal ..." nunca se desborden fuera de una columna angosta.
+        var labelSpanEnd = 0;
+        while (labelSpanEnd + 1 < cols.Count &&
+               cols[labelSpanEnd + 1].Aggregate == ReportAggregate.None &&
+               string.IsNullOrWhiteSpace(cells[labelSpanEnd + 1]))
+        {
+            labelSpanEnd++;
+        }
+
+        if (labelSpanEnd > 0)
+            row.Cells[0].MergeRight = labelSpanEnd;
+
+        var lblP = row.Cells[0].AddParagraph(cells[0]);
+        lblP.Format.Alignment = ParagraphAlignment.Left;
+
+        for (var c = labelSpanEnd + 1; c < cols.Count; c++)
         {
             var p = row.Cells[c].AddParagraph(cells[c]);
-            p.Format.Alignment = c == 0 ? ParagraphAlignment.Left : MapAlignment(cols[c].Alignment);
+            p.Format.Alignment = MapAlignment(cols[c].Alignment);
         }
+    }
+
+    /// <summary>
+    /// Inserta saltos suaves en tokens continuos más anchos que la columna para evitar que textos largos
+    /// sin espacios desborden los bordes verticales de una celda.
+    /// </summary>
+    /// <param name="text">Texto de la celda.</param>
+    /// <param name="colWidthCm">Ancho físico de la columna en centímetros.</param>
+    /// <param name="fontSizePt">Tamaño de fuente en puntos.</param>
+    /// <returns>Texto ajustado al ancho disponible de la columna.</returns>
+    private static string BreakOverflowingTokens(string text, double colWidthCm, double fontSizePt)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+
+        var usablePt = Math.Max(14.0, (colWidthCm * 28.3465) - 6.0);
+        var avgCharPt = Math.Max(3.2, fontSizePt * 0.56);
+        var maxChars = Math.Max(4, (int)Math.Floor(usablePt / avgCharPt));
+
+        if (text.Length <= maxChars) return text;
+
+        var lines = text.Split('\n');
+        var changed = false;
+        for (var li = 0; li < lines.Length; li++)
+        {
+            var words = lines[li].Split(' ');
+            for (var wi = 0; wi < words.Length; wi++)
+            {
+                if (words[wi].Length <= maxChars) continue;
+                changed = true;
+                var sb = new System.Text.StringBuilder(words[wi].Length + 4);
+                for (var pos = 0; pos < words[wi].Length; pos += maxChars)
+                {
+                    if (pos > 0) sb.Append('\u200B');
+                    var len = Math.Min(maxChars, words[wi].Length - pos);
+                    sb.Append(words[wi], pos, len);
+                }
+                words[wi] = sb.ToString();
+            }
+            if (changed) lines[li] = string.Join(' ', words);
+        }
+
+        return changed ? string.Join('\n', lines) : text;
     }
 
     /// <summary>
@@ -924,7 +1408,7 @@ public sealed class MigraDocEngineAdapter(CorporateAssetCache assetCache, Report
     }
 
     /// <summary>
-    /// Renderiza el bloque de firma (centrada en Endosos/Certificados o alineada a la izquierda en Cartas AFP).
+    /// Renderiza el bloque de firma (centrada, izquierda o derecha en Memorándums, con línea y texto de cierre opcional).
     /// </summary>
     /// <param name="section">Sección del documento.</param>
     /// <param name="model">Modelo calculado.</param>
@@ -932,24 +1416,89 @@ public sealed class MigraDocEngineAdapter(CorporateAssetCache assetCache, Report
     {
         if (model.Definition.Signature is not { } sig) return;
 
-        var align = sig.LeftAligned ? ParagraphAlignment.Left : ParagraphAlignment.Center;
+        var align = sig.RightAligned
+            ? ParagraphAlignment.Right
+            : sig.LeftAligned
+                ? ParagraphAlignment.Left
+                : ParagraphAlignment.Center;
+
+        if (!string.IsNullOrWhiteSpace(sig.ClosingText))
+        {
+            var closeP = section.AddParagraph(sig.ClosingText);
+            closeP.Format.SpaceBefore = Unit.FromPoint(18);
+            closeP.Format.SpaceAfter = Unit.FromPoint(12);
+            closeP.Format.Alignment = sig.RightAligned ? ParagraphAlignment.Right : align;
+            closeP.Format.Font.Size = 9.5;
+            closeP.Format.KeepWithNext = true;
+        }
+
+        if (sig.RightAligned)
+        {
+            var widthCm = GetUsableWidthCm(model.Definition);
+            var boxWidth = Math.Min(6.2, widthCm * 0.42);
+            var sigTbl = section.AddTable();
+            sigTbl.Rows.LeftIndent = Unit.FromCentimeter(widthCm - boxWidth);
+            sigTbl.AddColumn(Unit.FromCentimeter(boxWidth));
+
+            var sigBytes = assetCache.GetImageBytes(sig.ImageAsset);
+            if (sigBytes is { Length: > 0 })
+            {
+                var imgRow = sigTbl.AddRow();
+                var imgP = imgRow.Cells[0].AddParagraph();
+                imgP.Format.Alignment = ParagraphAlignment.Center;
+                var img = imgP.AddImage($"base64:{Convert.ToBase64String(sigBytes)}");
+                img.LockAspectRatio = true;
+                img.Height = Unit.FromCentimeter(1.8);
+            }
+            else if (string.IsNullOrWhiteSpace(sig.ClosingText))
+            {
+                var sp = section.AddParagraph();
+                sp.Format.SpaceBefore = Unit.FromPoint(22);
+            }
+            else
+            {
+                var gapRow = sigTbl.AddRow();
+                gapRow.Height = Unit.FromCentimeter(1.1);
+            }
+
+            var nameRow = sigTbl.AddRow();
+            if (sig.ShowLine)
+            {
+                nameRow.Borders.Top.Width = 0.9;
+                nameRow.Borders.Top.Color = Colors.Black;
+            }
+            nameRow.TopPadding = Unit.FromPoint(3);
+            var np = nameRow.Cells[0].AddParagraph(sig.SignerName);
+            np.Format.Alignment = ParagraphAlignment.Center;
+            np.Format.Font.Size = 9;
+            if (!string.IsNullOrWhiteSpace(sig.SignerRole))
+            {
+                var rp = nameRow.Cells[0].AddParagraph(sig.SignerRole);
+                rp.Format.Alignment = ParagraphAlignment.Center;
+                rp.Format.Font.Size = 8.5;
+            }
+            return;
+        }
 
         var block = section.AddParagraph();
-        block.Format.SpaceBefore = Unit.FromPoint(20);
+        block.Format.SpaceBefore = Unit.FromPoint(string.IsNullOrWhiteSpace(sig.ClosingText) ? 20 : 6);
         block.Format.Alignment = align;
         block.Format.KeepWithNext = true;
 
-        var sigBytes = assetCache.GetImageBytes(sig.ImageAsset);
-        if (sigBytes is { Length: > 0 })
+        var bytes = assetCache.GetImageBytes(sig.ImageAsset);
+        if (bytes is { Length: > 0 })
         {
-            var img = block.AddImage($"base64:{Convert.ToBase64String(sigBytes)}");
+            var img = block.AddImage($"base64:{Convert.ToBase64String(bytes)}");
             img.LockAspectRatio = true;
             img.Height = Unit.FromCentimeter(1.8);
         }
 
-        var line = section.AddParagraph("____________________________________");
-        line.Format.Alignment = align;
-        line.Format.KeepWithNext = true;
+        if (sig.ShowLine)
+        {
+            var line = section.AddParagraph("____________________________________");
+            line.Format.Alignment = align;
+            line.Format.KeepWithNext = true;
+        }
 
         var nameP = section.AddParagraph(sig.SignerName);
         nameP.Format.Alignment = align;
@@ -974,25 +1523,127 @@ public sealed class MigraDocEngineAdapter(CorporateAssetCache assetCache, Report
     }
 
     /// <summary>
-    /// Aplica una marca de agua diagonal semitransparente opcional (solo cuando Watermark se declara explícitamente).
+    /// Dibuja la grilla de cajas de firma y huella digital (por ejemplo Firma del Cliente | Huella Digital | Ejecutivo).
+    /// </summary>
+    /// <param name="section">Sección del documento.</param>
+    /// <param name="model">Modelo calculado.</param>
+    private static void BuildSignatureGrid(Section section, ComputedReportModel model)
+    {
+        if (model.Definition.SignatureGrid is not { BoxLabels.Count: > 0 } grid) return;
+
+        var widthCm = GetUsableWidthCm(model.Definition);
+        var sp = section.AddParagraph();
+        sp.Format.SpaceBefore = Unit.FromPoint(14);
+
+        var tbl = section.AddTable();
+        tbl.Borders.Width = 0.75;
+        tbl.Borders.Color = Colors.Black;
+        var colW = widthCm / grid.BoxLabels.Count;
+        foreach (var _ in grid.BoxLabels)
+            tbl.AddColumn(Unit.FromCentimeter(colW));
+
+        var signRow = tbl.AddRow();
+        signRow.Height = Unit.FromCentimeter(Math.Clamp(grid.BoxHeightCm, 1.2, 4.0));
+        signRow.HeightRule = RowHeightRule.AtLeast;
+        signRow.KeepWith = 1;
+
+        var labelRow = tbl.AddRow();
+        labelRow.TopPadding = Unit.FromPoint(3);
+        labelRow.BottomPadding = Unit.FromPoint(3);
+        labelRow.VerticalAlignment = VerticalAlignment.Center;
+        for (var i = 0; i < grid.BoxLabels.Count; i++)
+        {
+            var p = labelRow.Cells[i].AddParagraph(grid.BoxLabels[i]);
+            p.Format.Alignment = ParagraphAlignment.Center;
+            p.Format.Font.Size = 8.2;
+        }
+    }
+
+    /// <summary>
+    /// Dibuja la línea final de ciudad y fecha (por ejemplo Surquillo, sábado 1 de junio de 2024).
+    /// </summary>
+    /// <param name="section">Sección del documento.</param>
+    /// <param name="model">Modelo calculado.</param>
+    private static void BuildFooterLocationDate(Section section, ComputedReportModel model)
+    {
+        if (string.IsNullOrWhiteSpace(model.FooterLocationDate)) return;
+
+        var p = section.AddParagraph(model.FooterLocationDate);
+        p.Format.SpaceBefore = Unit.FromPoint(18);
+        p.Format.Font.Size = 8.5;
+    }
+
+    /// <summary>
+    /// Cierra con una línea negra inferior cada tramo de tabla de datos que se divide al cambiar de página,
+    /// evitando tablas abiertas en el borde inferior de páginas intermedias.
+    /// </summary>
+    /// <param name="renderer">Renderizador MigraDoc ya ejecutado.</param>
+    private static void CloseSplitTableBottomBorders(PdfDocumentRenderer renderer)
+    {
+        var formattedDoc = renderer.DocumentRenderer?.FormattedDocument;
+        var pdfDoc = renderer.PdfDocument;
+        if (formattedDoc is null || pdfDoc is null) return;
+
+        var pageCount = Math.Min(formattedDoc.PageCount, pdfDoc.PageCount);
+        var pen = new XPen(XColors.Black, 1.0);
+
+        for (var pageNumber = 1; pageNumber <= pageCount; pageNumber++)
+        {
+            var renderInfos = formattedDoc.GetRenderInfos(pageNumber);
+            if (renderInfos is null || renderInfos.Length == 0) continue;
+
+            var tableBounds = new List<(double X, double Y, double Width, double Height)>();
+            foreach (var info in renderInfos)
+            {
+                if (info is TableRenderInfo tri &&
+                    tri.DocumentObject is Table tbl &&
+                    Equals(tbl.Tag, DataTableTag))
+                {
+                    var area = tri.LayoutInfo.ContentArea;
+                    if (area.Width.Point > 0 && area.Height.Point > 0)
+                        tableBounds.Add((area.X.Point, area.Y.Point, area.Width.Point, area.Height.Point));
+                }
+            }
+
+            if (tableBounds.Count == 0) continue;
+
+            using var gfx = XGraphics.FromPdfPage(pdfDoc.Pages[pageNumber - 1], XGraphicsPdfPageOptions.Append);
+            foreach (var (x, y, w, h) in tableBounds)
+            {
+                var bottomY = y + h;
+                gfx.DrawLine(pen, x, bottomY, x + w, bottomY);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Aplica una marca de agua diagonal semitransparente opcional detrás (Behind) o delante (Front) del contenido.
     /// </summary>
     /// <param name="document">Documento PDFsharp.</param>
     /// <param name="watermarkText">Texto de marca de agua.</param>
+    /// <param name="layer">Capa de renderizado (Behind = fondo, Front = sobrepuesta con transparencia alfa).</param>
     /// <param name="fontFamily">Familia tipográfica.</param>
-    private static void ApplyWatermark(PdfSharp.Pdf.PdfDocument document, string watermarkText, string fontFamily)
+    private static void ApplyWatermark(
+        PdfSharp.Pdf.PdfDocument document,
+        string watermarkText,
+        ReportWatermarkLayer layer,
+        string fontFamily)
     {
-        var font = new XFont(fontFamily, 48, XFontStyleEx.Bold);
-        var brush = new XSolidBrush(XColor.FromArgb(30, 120, 120, 120));
+        var font = new XFont(fontFamily, 52, XFontStyleEx.Bold);
+        var alpha = layer == ReportWatermarkLayer.Front ? 42 : 34;
+        var brush = new XSolidBrush(XColor.FromArgb(alpha, 110, 110, 110));
+        var pageOptions = layer == ReportWatermarkLayer.Front
+            ? XGraphicsPdfPageOptions.Append
+            : XGraphicsPdfPageOptions.Prepend;
 
         foreach (var page in document.Pages)
         {
-            using var gfx = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Prepend);
-            var size = gfx.MeasureString(watermarkText, font);
-            gfx.TranslateTransform(page.Width.Point / 2, page.Height.Point / 2);
+            using var gfx = XGraphics.FromPdfPage(page, pageOptions);
+            var cx = page.Width.Point / 2.0;
+            var cy = page.Height.Point / 2.0;
+            gfx.TranslateTransform(cx, cy);
             gfx.RotateTransform(-38);
-            gfx.TranslateTransform(-page.Width.Point / 2, -page.Height.Point / 2);
-            gfx.DrawString(watermarkText, font, brush,
-                new XPoint((page.Width.Point - size.Width) / 2, (page.Height.Point - size.Height) / 2));
+            gfx.DrawString(watermarkText, font, brush, new XPoint(0, 0), XStringFormats.Center);
         }
     }
 
@@ -1010,6 +1661,8 @@ public sealed class MigraDocEngineAdapter(CorporateAssetCache assetCache, Report
             ReportTheme.ProtectaFormal => 3.0,
             ReportTheme.ProtectaLetter => 3.8,
             ReportTheme.SbsRegulatory => 1.8,
+            ReportTheme.ProtectaMemo => 4.0,
+            ReportTheme.ProtectaForm => 3.6,
             _ => 2.4,
         };
         return pageWidth - sideMargins;

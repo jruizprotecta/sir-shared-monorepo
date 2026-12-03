@@ -31,6 +31,60 @@ public enum ReportTheme
     /// doble fila de cabecera /2../16 y notas legales numeradas al pie).
     /// </summary>
     SbsRegulatory,
+
+    /// <summary>
+    /// Memorándum interno corporativo Protecta (título centrado subrayado MEMORANDUM N°, bloque
+    /// De/Para/Fecha/Motivo con línea divisoria, párrafos, detalle clave-valor y firma a la derecha).
+    /// </summary>
+    ProtectaMemo,
+
+    /// <summary>
+    /// Formulario oficial Protecta (título subrayado, encabezados de sección en barra negra con texto blanco,
+    /// filas de checkboxes [x]/[ ], cuadrículas de campos y cuadro de firmas/huella digital al pie).
+    /// </summary>
+    ProtectaForm,
+}
+
+/// <summary>
+/// Posición del logo corporativo en la cabecera del reporte.
+/// </summary>
+public enum ReportLogoPosition
+{
+    /// <summary>
+    /// Usa la posición por defecto del tema seleccionado.
+    /// </summary>
+    Auto,
+
+    /// <summary>
+    /// Logo alineado a la izquierda (por ejemplo Endosos).
+    /// </summary>
+    Left,
+
+    /// <summary>
+    /// Logo alineado a la derecha (por ejemplo Pólizas, Cartas AFP, Boletas).
+    /// </summary>
+    Right,
+
+    /// <summary>
+    /// Sin logo (para documentos impresos sobre hoja membretada preimpresa).
+    /// </summary>
+    None,
+}
+
+/// <summary>
+/// Capa de renderizado de la marca de agua respecto al contenido del documento.
+/// </summary>
+public enum ReportWatermarkLayer
+{
+    /// <summary>
+    /// Detrás del texto y las tablas (fondo de página).
+    /// </summary>
+    Behind,
+
+    /// <summary>
+    /// Delante del contenido con transparencia alfa (visible incluso sobre imágenes con fondo blanco).
+    /// </summary>
+    Front,
 }
 
 /// <summary>
@@ -174,7 +228,11 @@ public sealed record ReportDefinition
 
     public string? Watermark { get; init; }
 
+    public ReportWatermarkLayer WatermarkLayer { get; init; } = ReportWatermarkLayer.Behind;
+
     public string? HeaderImageAsset { get; init; }
+
+    public ReportLogoPosition LogoPosition { get; init; } = ReportLogoPosition.Auto;
 
     public string? FooterImageAsset { get; init; }
 
@@ -182,9 +240,13 @@ public sealed record ReportDefinition
 
     public ReportLetterHeaderDefinition? LetterHeader { get; init; }
 
+    public ReportMemoHeaderDefinition? MemoHeader { get; init; }
+
     public IReadOnlyList<ReportHeaderField> HeaderFields { get; init; } = [];
 
     public IReadOnlyList<ReportSectionBoxDefinition> SectionBoxes { get; init; } = [];
+
+    public IReadOnlyList<ReportFormSectionDefinition> FormSections { get; init; } = [];
 
     public IReadOnlyList<string> BodyParagraphs { get; init; } = [];
 
@@ -202,6 +264,8 @@ public sealed record ReportDefinition
 
     public ReportGroupSummaryCardsDefinition? GroupSummaryCards { get; init; }
 
+    public IReadOnlyList<ReportAdditionalTableDefinition> AdditionalTables { get; init; } = [];
+
     public IReadOnlyList<ReportSectionBoxDefinition> PostTableSectionBoxes { get; init; } = [];
 
     public IReadOnlyList<string> PostTableParagraphs { get; init; } = [];
@@ -213,6 +277,10 @@ public sealed record ReportDefinition
     public IReadOnlyList<ReportFootnoteItem> Footnotes { get; init; } = [];
 
     public ReportSignatureDefinition? Signature { get; init; }
+
+    public ReportSignatureGridDefinition? SignatureGrid { get; init; }
+
+    public string? FooterLocationDateTemplate { get; init; }
 
     /// <summary>
     /// Serializa la definición a JSON UTF-8 indentado para versionarla en Git (.report.json).
@@ -291,7 +359,44 @@ public sealed record ReportSignatureDefinition(
     string? SignerRole = null,
     string? ImageAsset = null,
     string? LegalFootnote = null,
-    bool LeftAligned = false);
+    bool LeftAligned = false,
+    bool RightAligned = false,
+    bool ShowLine = true,
+    string? ClosingText = null);
+
+public sealed record ReportMemoHeaderDefinition(
+    string FromTemplate,
+    string ToTemplate,
+    string DateTemplate,
+    string SubjectTemplate);
+
+public sealed record ReportCheckboxOption(
+    string Label,
+    string Key,
+    string CheckedValue = "true");
+
+public sealed record ReportCheckboxRowDefinition(
+    string Label,
+    IReadOnlyList<ReportCheckboxOption> Options);
+
+public sealed record ReportFormFieldRow(
+    IReadOnlyList<ReportHeaderField> Cells);
+
+public sealed record ReportFormSectionDefinition(
+    string BannerTitle,
+    IReadOnlyList<ReportCheckboxRowDefinition>? CheckboxRows = null,
+    IReadOnlyList<ReportFormFieldRow>? FieldRows = null,
+    IReadOnlyList<string>? Paragraphs = null,
+    string? CenteredHighlightTemplate = null);
+
+public sealed record ReportAdditionalTableDefinition(
+    string Key,
+    string? Title,
+    IReadOnlyList<ReportColumnDefinition> Columns);
+
+public sealed record ReportSignatureGridDefinition(
+    IReadOnlyList<string> BoxLabels,
+    double BoxHeightCm = 2.0);
 
 internal static class ReportDefinitionJson
 {
